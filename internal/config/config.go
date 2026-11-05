@@ -23,7 +23,7 @@ func Load() (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-
+	// s
 	cfg := &Config{
 		AppEnv:  os.Getenv("APP_ENV"),
 		AppPort: os.Getenv("APP_PORT"),

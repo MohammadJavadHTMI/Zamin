@@ -1,3 +1,28 @@
+zamin/
+│
+├── cmd/
+│   └── api/
+│       └── main.go
+│
+├── internal/
+│   ├── config/
+│   ├── database/
+│   ├── models/
+│   ├── handlers/
+│   ├── services/
+│   ├── repositories/
+│   ├── middleware/
+│   └── routes/
+│
+├── migrations/
+│
+├── pkg/
+│
+├── uploads/
+│
+
+
+
 # مراحل ساخت بک‌اند پروژه زمینتو (Zamin)
 
 ## فاز ۱: راه‌اندازی اولیه

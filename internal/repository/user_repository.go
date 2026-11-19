@@ -65,46 +65,8 @@ func InsertUserRole(userID int64, roleNames []string, tx *sql.Tx) error {
 	return nil
 }
 
-// ------------- get
+// ------------- get role
 
-func GetUserByID(userID int64, db *sql.DB) (models.User, error) {
-	var user models.User
-	err := db.QueryRow(`SELECT 
-	id,
-	first_name,
-	last_name,
-	phone,
-	email,
-	national_id,
-	password_hash,
-	phone_verified_at,
-	is_active,
-	created_at,
-	updated_at FROM users WHERE id = $1`, userID).Scan(
-		&user.ID,
-		&user.FirstName,
-		&user.LastName,
-		&user.Phone,
-		&user.Email,
-		&user.NationalID,
-		&user.PasswordHash,
-		&user.PhoneVerifiedAt,
-		&user.IsActive,
-		&user.CreatedAt,
-		&user.UpdatedAt,
-	)
-	if err != nil {
-		return models.User{}, err
-	}
-
-	user.Roles, err = GetUserRoleByUserID(user.ID, db)
-
-	if err != nil {
-		return models.User{}, err
-	}
-
-	return user, nil
-}
 func GetRoleID(roleName string, tx *sql.Tx) (int64, error) {
 	var roleID int64
 	err := tx.QueryRow("SELECT id FROM roles WHERE name = $1 ", roleName).Scan(&roleID)
@@ -114,17 +76,9 @@ func GetRoleID(roleName string, tx *sql.Tx) (int64, error) {
 	return roleID, nil
 }
 
-func GetUserRoleByUserID(userID int64, db *sql.DB) ([]string, error) {
-	roles, err := QueryRoles("SELECT r.name FROM roles r INNER JOIN user_role ur ON ur.role_id = r.id WHERE ur.user_id = $1", []any{userID}, db)
-	if err != nil {
-		return nil, err
-	}
+func QueryRoles(query string, args []any, db *sql.DB) ([]string, error) {
 
-	return roles, nil
-}
-func QueryRoles(query string, object []any, db *sql.DB) ([]string, error) {
-
-	rows, err := db.Query(query, object...)
+	rows, err := db.Query(query, args...)
 
 	if err != nil {
 		return nil, err
@@ -144,6 +98,53 @@ func QueryRoles(query string, object []any, db *sql.DB) ([]string, error) {
 	}
 
 	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return roles, nil
+}
+
+// ------------- get user
+func QueryUser(query string, args []any, db *sql.DB) (models.User, error) {
+	var user models.User
+
+	err := db.QueryRow(query, args...).Scan(
+		&user.ID,
+		&user.FirstName,
+		&user.LastName,
+		&user.Phone,
+		&user.Email,
+		&user.NationalID,
+		&user.PasswordHash,
+		&user.PhoneVerifiedAt,
+		&user.IsActive,
+		&user.CreatedAt,
+		&user.UpdatedAt,
+	)
+
+	if err != nil {
+		return models.User{}, err
+	}
+
+	user.Roles, err = GetUserRoleByUserID(user.ID, db)
+	if err != nil {
+		return models.User{}, err
+	}
+
+	return user, nil
+}
+
+func GetUserByID(userID int64, db *sql.DB) (models.User, error) {
+	return QueryUser(`SELECT id, first_name, last_name, phone, email,national_id, password_hash, phone_verified_at,is_active, created_at, updated_at FROM users WHERE id = $1`, []any{userID}, db)
+}
+
+func GetUserByPhone(phone string, db *sql.DB) (models.User, error) {
+	return QueryUser(`SELECT id, first_name, last_name, phone, email,national_id, password_hash, phone_verified_at,is_active, created_at, updated_at FROM users WHERE phone = $1`, []any{phone}, db)
+}
+
+func GetUserRoleByUserID(userID int64, db *sql.DB) ([]string, error) {
+	roles, err := QueryRoles("SELECT r.name FROM roles r INNER JOIN user_role ur ON ur.role_id = r.id WHERE ur.user_id = $1", []any{userID}, db)
+	if err != nil {
 		return nil, err
 	}
 

@@ -12,6 +12,7 @@ type User struct {
 	PasswordHash    *string    `json:"-"`
 	PhoneVerifiedAt *time.Time `json:"phone_verified_at"`
 	IsActive        bool       `json:"is_active"`
+	Roles           []string   `json:"roles"`
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
 }

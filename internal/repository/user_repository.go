@@ -6,6 +6,7 @@ import (
 	"zamin/internal/models"
 )
 
+// ---------------- create
 func CreateUser(user models.User, db *sql.DB) (models.User, error) {
 	tx, err := db.Begin()
 	if err != nil {
@@ -44,15 +45,6 @@ func InsertUser(user models.User, tx *sql.Tx) (models.User, error) {
 	return user, nil
 }
 
-func GetRoleID(roleName string, tx *sql.Tx) (int64, error) {
-	var roleID int64
-	err := tx.QueryRow("SELECT id FROM roles WHERE name = $1 ", roleName).Scan(&roleID)
-	if err != nil {
-		return 0, err
-	}
-	return roleID, nil
-}
-
 func InsertUserRole(userID int64, roleNames []string, tx *sql.Tx) error {
 	if len(roleNames) == 0 {
 		return errors.New("user must have at least one role")
@@ -71,4 +63,89 @@ func InsertUserRole(userID int64, roleNames []string, tx *sql.Tx) error {
 	}
 
 	return nil
+}
+
+// ------------- get
+
+func GetUserByID(userID int64, db *sql.DB) (models.User, error) {
+	var user models.User
+	err := db.QueryRow(`SELECT 
+	id,
+	first_name,
+	last_name,
+	phone,
+	email,
+	national_id,
+	password_hash,
+	phone_verified_at,
+	is_active,
+	created_at,
+	updated_at FROM users WHERE id = $1`, userID).Scan(
+		&user.ID,
+		&user.FirstName,
+		&user.LastName,
+		&user.Phone,
+		&user.Email,
+		&user.NationalID,
+		&user.PasswordHash,
+		&user.PhoneVerifiedAt,
+		&user.IsActive,
+		&user.CreatedAt,
+		&user.UpdatedAt,
+	)
+	if err != nil {
+		return models.User{}, err
+	}
+
+	user.Roles, err = GetUserRoleByUserID(user.ID, db)
+
+	if err != nil {
+		return models.User{}, err
+	}
+
+	return user, nil
+}
+func GetRoleID(roleName string, tx *sql.Tx) (int64, error) {
+	var roleID int64
+	err := tx.QueryRow("SELECT id FROM roles WHERE name = $1 ", roleName).Scan(&roleID)
+	if err != nil {
+		return 0, err
+	}
+	return roleID, nil
+}
+
+func GetUserRoleByUserID(userID int64, db *sql.DB) ([]string, error) {
+	roles, err := QueryRoles("SELECT r.name FROM roles r INNER JOIN user_role ur ON ur.role_id = r.id WHERE ur.user_id = $1", []any{userID}, db)
+	if err != nil {
+		return nil, err
+	}
+
+	return roles, nil
+}
+func QueryRoles(query string, object []any, db *sql.DB) ([]string, error) {
+
+	rows, err := db.Query(query, object...)
+
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var roles []string
+
+	for rows.Next() {
+		var role string
+
+		if err := rows.Scan(&role); err != nil {
+			return nil, err
+		}
+
+		roles = append(roles, role)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return roles, nil
 }

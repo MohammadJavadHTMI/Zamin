@@ -4,15 +4,19 @@ import (
 	"database/sql"
 	"errors"
 	"zamin/internal/models"
+
+	"github.com/lib/pq"
 )
 
+const userQuery = "SELECT u.id, u.first_name, u.last_name, u.phone, u.email, u.national_id, u.password_hash, u.phone_verified_at, u.is_active, u.created_at, u.updated_at, COALESCE(ARRAY_AGG(r.name) FILTER (WHERE r.name IS NOT NULL), ARRAY[]::text[]) FROM users u LEFT JOIN user_role ur ON ur.user_id = u.id LEFT JOIN roles r ON r.id = ur.role_id"
+
 // ---------------- create
+
 func CreateUser(user models.User, db *sql.DB) (models.User, error) {
 	tx, err := db.Begin()
 	if err != nil {
 		return models.User{}, err
 	}
-
 	defer tx.Rollback()
 
 	user, err = InsertUser(user, tx)
@@ -25,7 +29,8 @@ func CreateUser(user models.User, db *sql.DB) (models.User, error) {
 		return models.User{}, err
 	}
 
-	if err := tx.Commit(); err != nil {
+	err = tx.Commit()
+	if err != nil {
 		return models.User{}, err
 	}
 
@@ -33,120 +38,104 @@ func CreateUser(user models.User, db *sql.DB) (models.User, error) {
 }
 
 func InsertUser(user models.User, tx *sql.Tx) (models.User, error) {
-
-	query := "INSERT INTO users (first_name, last_name, phone, email, national_id, password_hash, phone_verified_at, is_active, created_at, updated_at ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id"
+	query := "INSERT INTO users (first_name, last_name, phone, email, national_id, password_hash, phone_verified_at, is_active, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id"
 
 	err := tx.QueryRow(query, user.FirstName, user.LastName, user.Phone, user.Email, user.NationalID, user.PasswordHash, user.PhoneVerifiedAt, user.IsActive, user.CreatedAt, user.UpdatedAt).Scan(&user.ID)
-
 	if err != nil {
 		return models.User{}, err
 	}
 
 	return user, nil
 }
+
+// ---------------- roles
 
 func InsertUserRole(userID int64, roleNames []string, tx *sql.Tx) error {
 	if len(roleNames) == 0 {
 		return errors.New("user must have at least one role")
 	}
-	for _, roleName := range roleNames {
 
+	for _, roleName := range roleNames {
 		roleID, err := GetRoleID(roleName, tx)
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec("INSERT INTO user_role (user_id,role_id) VALUES($1,$2)", userID, roleID)
+
+		query := "INSERT INTO user_role (user_id, role_id) VALUES ($1, $2)"
+		_, err = tx.Exec(query, userID, roleID)
 		if err != nil {
 			return err
 		}
-
 	}
 
 	return nil
 }
 
-// ------------- get role
-
 func GetRoleID(roleName string, tx *sql.Tx) (int64, error) {
 	var roleID int64
-	err := tx.QueryRow("SELECT id FROM roles WHERE name = $1 ", roleName).Scan(&roleID)
-	if err != nil {
-		return 0, err
-	}
-	return roleID, nil
+
+	query := "SELECT id FROM roles WHERE name = $1"
+	err := tx.QueryRow(query, roleName).Scan(&roleID)
+
+	return roleID, err
 }
 
-func QueryRoles(query string, args []any, db *sql.DB) ([]string, error) {
+// ---------------- query
 
+func QueryUser(query string, args []any, db *sql.DB) (models.User, error) {
+	var user models.User
+
+	err := db.QueryRow(query, args...).Scan(&user.ID, &user.FirstName, &user.LastName, &user.Phone, &user.Email, &user.NationalID, &user.PasswordHash, &user.PhoneVerifiedAt, &user.IsActive, &user.CreatedAt, &user.UpdatedAt, pq.Array(&user.Roles))
+
+	return user, err
+}
+
+func QueryUsers(query string, args []any, db *sql.DB) ([]models.User, error) {
 	rows, err := db.Query(query, args...)
-
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var roles []string
+	var users []models.User
 
 	for rows.Next() {
-		var role string
+		var user models.User
 
-		if err := rows.Scan(&role); err != nil {
+		err := rows.Scan(&user.ID, &user.FirstName, &user.LastName, &user.Phone, &user.Email, &user.NationalID, &user.PasswordHash, &user.PhoneVerifiedAt, &user.IsActive, &user.CreatedAt, &user.UpdatedAt, pq.Array(&user.Roles))
+		if err != nil {
 			return nil, err
 		}
 
-		roles = append(roles, role)
+		users = append(users, user)
 	}
 
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	return roles, nil
+	return users, rows.Err()
 }
 
-// ------------- get user
-func QueryUser(query string, args []any, db *sql.DB) (models.User, error) {
-	var user models.User
+// ---------------- getters
 
-	err := db.QueryRow(query, args...).Scan(
-		&user.ID,
-		&user.FirstName,
-		&user.LastName,
-		&user.Phone,
-		&user.Email,
-		&user.NationalID,
-		&user.PasswordHash,
-		&user.PhoneVerifiedAt,
-		&user.IsActive,
-		&user.CreatedAt,
-		&user.UpdatedAt,
-	)
-
-	if err != nil {
-		return models.User{}, err
-	}
-
-	user.Roles, err = GetUserRoleByUserID(user.ID, db)
-	if err != nil {
-		return models.User{}, err
-	}
-
-	return user, nil
-}
-
-func GetUserByID(userID int64, db *sql.DB) (models.User, error) {
-	return QueryUser(`SELECT id, first_name, last_name, phone, email,national_id, password_hash, phone_verified_at,is_active, created_at, updated_at FROM users WHERE id = $1`, []any{userID}, db)
+func GetUserByID(id int64, db *sql.DB) (models.User, error) {
+	query := userQuery + " WHERE u.id = $1 GROUP BY u.id"
+	return QueryUser(query, []any{id}, db)
 }
 
 func GetUserByPhone(phone string, db *sql.DB) (models.User, error) {
-	return QueryUser(`SELECT id, first_name, last_name, phone, email,national_id, password_hash, phone_verified_at,is_active, created_at, updated_at FROM users WHERE phone = $1`, []any{phone}, db)
+	query := userQuery + " WHERE u.phone = $1 GROUP BY u.id"
+	return QueryUser(query, []any{phone}, db)
 }
 
-func GetUserRoleByUserID(userID int64, db *sql.DB) ([]string, error) {
-	roles, err := QueryRoles("SELECT r.name FROM roles r INNER JOIN user_role ur ON ur.role_id = r.id WHERE ur.user_id = $1", []any{userID}, db)
-	if err != nil {
-		return nil, err
-	}
+func GetUserByEmail(email string, db *sql.DB) (models.User, error) {
+	query := userQuery + " WHERE u.email = $1 GROUP BY u.id"
+	return QueryUser(query, []any{email}, db)
+}
 
-	return roles, nil
+func GetUserByNationalID(nationalID string, db *sql.DB) (models.User, error) {
+	query := userQuery + " WHERE u.national_id = $1 GROUP BY u.id"
+	return QueryUser(query, []any{nationalID}, db)
+}
+
+func GetAllUsers(db *sql.DB) ([]models.User, error) {
+	query := userQuery + " GROUP BY u.id ORDER BY u.id"
+	return QueryUsers(query, nil, db)
 }

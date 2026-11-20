@@ -4,12 +4,12 @@ import "time"
 
 type Installment struct {
 	ID                int64      `json:"id"`
-	PreorderID        int64      `json:"preorder_id"`
-	InstallmentNumber int        `json:"installment_number"`
+	PreorderID        int64      `json:"preorderId"`
+	InstallmentNumber int        `json:"installmentNumber"`
 	Amount            int64      `json:"amount"`
-	DueDate           time.Time  `json:"due_date"`
+	DueDate           time.Time  `json:"dueDate"`
 	Status            string     `json:"status"`
-	PaidAt            *time.Time `json:"paid_at"`
-	CreatedAt         time.Time  `json:"created_at"`
-	UpdatedAt         time.Time  `json:"updated_at"`
+	PaidAt            *time.Time `json:"paidAt"`
+	CreatedAt         time.Time  `json:"createdAt"`
+	UpdatedAt         time.Time  `json:"updatedAt"`
 }

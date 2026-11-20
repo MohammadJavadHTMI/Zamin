@@ -6,13 +6,13 @@ type Land struct {
 	ID          int64     `json:"id"`
 	Title       string    `json:"title"`
 	Description string    `json:"description"`
-	AreaSqm     float64   `json:"area_sqm"`
+	AreaSqm     float64   `json:"areaSqm"`
 	Price       int64     `json:"price"`
 	Address     *string   `json:"address"`
 	Latitude    float64   `json:"latitude"`
 	Longitude   float64   `json:"longitude"`
-	MapLink     *string   `json:"map_link"`
+	MapLink     *string   `json:"mapLink"`
 	Status      string    `json:"status"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
 }

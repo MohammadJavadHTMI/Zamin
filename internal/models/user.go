@@ -4,23 +4,25 @@ import "time"
 
 type User struct {
 	ID              int64      `json:"id"`
-	FirstName       string     `json:"first_name"`
-	LastName        string     `json:"last_name"`
+	FirstName       string     `json:"firstName"`
+	LastName        string     `json:"lastName"`
 	Phone           string     `json:"phone"`
 	Email           *string    `json:"email"`
-	NationalID      *string    `json:"national_id"`
+	NationalID      *string    `json:"nationalId"`
 	PasswordHash    *string    `json:"-"`
-	PhoneVerifiedAt *time.Time `json:"phone_verified_at"`
-	IsActive        bool       `json:"is_active"`
+	PhoneVerifiedAt *time.Time `json:"phoneVerifiedAt"`
+	IsActive        bool       `json:"isActive"`
+	CreatedAt       time.Time  `json:"createdAt"`
+	UpdatedAt       time.Time  `json:"updatedAt"`
+	DeletedAt       *time.Time `json:"deletedAt,omitempty"`
 	Roles           []string   `json:"roles"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
 }
+
 type UpdateUser struct {
-	ID         int64   `json:"id"`
-	FirstName  *string `json:"first_name"`
-	LastName   *string `json:"last_name"`
+	ID         int64   `id`
+	FirstName  *string `json:"firstName"`
+	LastName   *string `json:"lastName"`
 	Phone      *string `json:"phone"`
 	Email      *string `json:"email"`
-	NationalID *string `json:"national_id"`
+	NationalID *string `json:"nationalId"`
 }

@@ -198,3 +198,21 @@ func UpdateUser(newUser models.UpdateUser, db *sql.DB) (models.User, error) {
 
 	return GetUserByID(userID, db)
 }
+
+func DeleteUser(userID int64, db *sql.DB) error {
+	result, err := db.Exec("UPDATE users SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL", userID)
+	if err != nil {
+		return err
+	}
+
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if rows == 0 {
+		return errors.New("user not found or already deleted")
+	}
+
+	return nil
+}

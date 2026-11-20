@@ -3,6 +3,8 @@ package repository
 import (
 	"database/sql"
 	"errors"
+	"fmt"
+	"strings"
 	"zamin/internal/models"
 
 	"github.com/lib/pq"
@@ -54,7 +56,9 @@ func InsertUserRole(userID int64, roleNames []string, tx *sql.Tx) error {
 	if len(roleNames) == 0 {
 		return errors.New("user must have at least one role")
 	}
-
+	if roleNames[0] == "" {
+		return errors.New("user must have at least one role")
+	}
 	for _, roleName := range roleNames {
 		roleID, err := GetRoleID(roleName, tx)
 		if err != nil {
@@ -138,4 +142,59 @@ func GetUserByNationalID(nationalID string, db *sql.DB) (models.User, error) {
 func GetAllUsers(db *sql.DB) ([]models.User, error) {
 	query := userQuery + " GROUP BY u.id ORDER BY u.id"
 	return QueryUsers(query, nil, db)
+}
+
+// ---------------- updater
+func UpdateUser(newUser models.UpdateUser, db *sql.DB) (models.User, error) {
+	query := "UPDATE users SET "
+	var args []any
+	var updates []string
+	i := 1
+
+	if newUser.FirstName != nil {
+		updates = append(updates, fmt.Sprint("first_name = $", i))
+		args = append(args, *newUser.FirstName)
+		i++
+	}
+
+	if newUser.LastName != nil {
+		updates = append(updates, fmt.Sprint("last_name = $", i))
+		args = append(args, *newUser.LastName)
+		i++
+	}
+
+	if newUser.Phone != nil {
+		updates = append(updates, fmt.Sprint("phone = $", i))
+		args = append(args, *newUser.Phone)
+		i++
+	}
+
+	if newUser.Email != nil {
+		updates = append(updates, fmt.Sprint("email = $", i))
+		args = append(args, *newUser.Email)
+		i++
+	}
+
+	if newUser.NationalID != nil {
+		updates = append(updates, fmt.Sprint("national_id = $", i))
+		args = append(args, *newUser.NationalID)
+		i++
+	}
+
+	if len(updates) == 0 {
+		return models.User{}, errors.New("no fields to update")
+	}
+
+	updates = append(updates, "updated_at = NOW()")
+	query = query + strings.Join(updates, ", ")
+	query = query + fmt.Sprint(" WHERE id = $", i, " RETURNING id")
+	args = append(args, newUser.ID)
+
+	var userID int64
+	err := db.QueryRow(query, args...).Scan(&userID)
+	if err != nil {
+		return models.User{}, err
+	}
+
+	return GetUserByID(userID, db)
 }

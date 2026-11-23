@@ -24,14 +24,16 @@ func CreateLand(ctx context.Context, land models.Land, db *sql.DB) (models.Land,
 		return models.Land{}, fmt.Errorf("failed to insert land: %w", err)
 	}
 
-	err = InsertIntoLandImages(land.Images, createdLand.ID, tx)
-	if err != nil {
+	if err = InsertIntoLandImages(land.Images, createdLand.ID, tx); err != nil {
 		return models.Land{}, fmt.Errorf("failed to insert land images: %w", err)
 	}
 
-	err = InsertIntoLandTranslation(land.Translations, createdLand.ID, tx)
-	if err != nil {
+	if err = InsertIntoLandTranslation(land.Translations, createdLand.ID, tx); err != nil {
 		return models.Land{}, fmt.Errorf("failed to insert land images: %w", err)
+	}
+
+	if err := InsertLandFeatures(land.Features, createdLand.ID, tx); err != nil {
+		return models.Land{}, err
 	}
 	err = tx.Commit()
 

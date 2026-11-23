@@ -48,3 +48,32 @@ func InsertIntoLandTranslation(landTranslations []models.LandTranslation, landID
 
 	return nil
 }
+
+const queryTranslations = "SELECT id,land_id,language_code,title,description,created_at,updated_at FROM land_translations"
+
+func GetLandTranslationByLandID(land_id int64, db *sql.DB) ([]models.LandTranslation, error) {
+	query := queryTranslations + "WHERE land_id = $1"
+	return QueryTranslations(query, []any{land_id}, db)
+}
+func QueryTranslations(query string, args []any, db *sql.DB) ([]models.LandTranslation, error) {
+	var translations []models.LandTranslation
+	rows, err := db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var translation models.LandTranslation
+		err := rows.Scan(&translation.ID, &translation.LandID, &translation.LanguageCode, &translation.Title, &translation.Description, &translation.CreatedAt, &translation.UpdatedAt)
+		if err != nil {
+			return nil, err
+		}
+		translations = append(translations, translation)
+	}
+
+	err = rows.Err()
+	if err != nil {
+		return nil, err
+	}
+	return translations, nil
+}

@@ -6,8 +6,8 @@ import (
 	"zamin/internal/models"
 )
 
-func InsertLandFeatures(landFeatures []models.LandFeature, landID int64, tx *sql.Tx) error {
-	if len(landFeatures) == 0 {
+func InsertLandFeatures(features []models.LandFeature, landID int64, tx *sql.Tx) error {
+	if len(features) == 0 {
 		return nil
 	}
 
@@ -19,18 +19,47 @@ func InsertLandFeatures(landFeatures []models.LandFeature, landID int64, tx *sql
 		VALUES
 	`
 
-	args := make([]any, 0, len(landFeatures)*2)
+	args := make([]any, 0, len(features)*2)
 
-	for i, feature := range landFeatures {
+	for i, feature := range features {
 		if i > 0 {
 			query += ","
 		}
 
 		query += fmt.Sprintf("($%d, $%d)", i*2+1, i*2+2)
 
-		args = append(args, landID, feature.FeatureID)
+		args = append(args, landID, feature.ID)
 	}
 
 	_, err := tx.Exec(query, args...)
 	return err
+}
+
+const queryFeature = "SELECT lf.land_id,f.name,f.slug,lf.created_at FROM land_features lf  INNER JOIN  features f  ON f.id = lf.feature_id "
+
+func GetLandFeatureByLandID(land_id int64, db *sql.DB) ([]models.LandFeature, error) {
+	query := queryFeature + "WHERE lf.land_id = $1"
+	return QueryFeature(query, []any{land_id}, db)
+}
+func QueryFeature(query string, args []any, db *sql.DB) ([]models.LandFeature, error) {
+	var features []models.LandFeature
+	rows, err := db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var feature models.LandFeature
+		err := rows.Scan(&feature.LandID, &feature.Name, &feature.Slug, &feature.CreatedAt)
+		if err != nil {
+			return nil, err
+		}
+		features = append(features, feature)
+	}
+
+	err = rows.Err()
+	if err != nil {
+		return nil, err
+	}
+	return features, nil
 }

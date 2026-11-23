@@ -6,6 +6,7 @@ import (
 	"zamin/internal/models"
 )
 
+// ---------------- insert
 func InsertIntoLandImages(landImages []models.LandImage, landID int64, tx *sql.Tx) error {
 	if len(landImages) == 0 {
 		return nil
@@ -51,4 +52,35 @@ func InsertIntoLandImages(landImages []models.LandImage, landID int64, tx *sql.T
 	}
 
 	return nil
+}
+
+// ---------------- query
+
+const queryImages = "SELECT id,land_id,storage_key,alt_text,sort_order,id_primary,created_at FROM land_images ORDER BY sort_order ASC"
+
+func GetImagesByLandID(landID int64, db *sql.DB) ([]models.LandImage, error) {
+	query := queryImages + "WHERE land_id = $1"
+	return QueryImages(query, []any{landID}, db)
+}
+func QueryImages(query string, args []any, db *sql.DB) ([]models.LandImage, error) {
+	var images []models.LandImage
+	rows, err := db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var image models.LandImage
+		err := rows.Scan(&image.ID, &image.LandID, &image.StorageKey, &image.AltText, &image.SortOrder, &image.IsPrimary, &image.CreatedAt)
+		if err != nil {
+			return nil, err
+		}
+		images = append(images, image)
+	}
+
+	err = rows.Err()
+	if err != nil {
+		return nil, err
+	}
+	return images, nil
 }

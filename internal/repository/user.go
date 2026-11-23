@@ -90,7 +90,6 @@ func QueryUser(query string, args []any, db *sql.DB) (models.User, error) {
 	var user models.User
 
 	err := db.QueryRow(query, args...).Scan(&user.ID, &user.FirstName, &user.LastName, &user.Phone, &user.Email, &user.NationalID, &user.PasswordHash, &user.PhoneVerifiedAt, &user.IsActive, &user.CreatedAt, &user.UpdatedAt, pq.Array(&user.Roles))
-
 	return user, err
 }
 
@@ -207,7 +206,8 @@ func DeleteUser(userID int64, db *sql.DB) error {
 
 	rows, err := result.RowsAffected()
 	if err != nil {
-		return err
+		return err // ---------------- updater
+
 	}
 
 	if rows == 0 {

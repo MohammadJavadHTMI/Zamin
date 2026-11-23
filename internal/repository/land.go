@@ -9,6 +9,8 @@ import (
 	"zamin/internal/models"
 )
 
+// ---------------- create
+
 func CreateLand(ctx context.Context, land models.Land, db *sql.DB) (models.Land, error) {
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{
 		Isolation: sql.LevelReadCommitted,
@@ -86,6 +88,8 @@ func InsertIntoLand(land models.Land, tx *sql.Tx) (models.Land, error) {
 
 	return land, nil
 }
+
+// ---------------- updater
 
 func UpdateLand(land models.UpdateLand, db *sql.DB) (models.UpdateLand, error) {
 
@@ -189,4 +193,89 @@ func DeleteLand(landID int64, db *sql.DB) error {
 	}
 
 	return nil
+}
+
+// ---------------- getters
+
+func GetLandsByID(landID int64, db *sql.DB) (models.Land, error) {
+	query := queryLand + " WHERE id = $1"
+	land, err := QueryLand(query, []any{landID}, db)
+	if err != nil {
+		return models.Land{}, err
+	}
+
+	land.Images, err = GetImagesByLandID(landID, db)
+	if err != nil {
+		return models.Land{}, err
+	}
+	land.Translations, err = GetLandTranslationByLandID(landID, db)
+	if err != nil {
+		return models.Land{}, err
+	}
+	land.Features, err = GetLandFeatureByLandID(landID, db)
+	if err != nil {
+		return models.Land{}, err
+	}
+
+	return land, nil
+}
+
+// ---------------- query
+const queryLand = "SELECT id,title,description,area_sqm,price,address,latitude,longitude,map_link,status,created_at,updated_at FROM lands"
+
+func QueryLand(query string, args []any, db *sql.DB) (models.Land, error) {
+	var land models.Land
+	err := db.QueryRow(query, args...).Scan(
+		&land.ID,
+		&land.Title,
+		&land.Description,
+		&land.AreaSqm,
+		&land.Price,
+		&land.Address,
+		&land.Latitude,
+		&land.Longitude,
+		&land.MapLink,
+		&land.Status,
+		&land.CreatedAt,
+		&land.UpdatedAt,
+	)
+	if err != nil {
+		return models.Land{}, err
+	}
+
+	return land, nil
+}
+func QueryLands(query string, args []any, db *sql.DB) ([]models.Land, error) {
+	var lands []models.Land
+
+	rows, err := db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var land models.Land
+		err := rows.Scan(
+			&land.ID,
+			&land.Title,
+			&land.Description,
+			&land.AreaSqm,
+			&land.Price,
+			&land.Address,
+			&land.Latitude,
+			&land.Longitude,
+			&land.MapLink,
+			&land.Status,
+			&land.CreatedAt,
+			&land.UpdatedAt,
+		)
+		if err != nil {
+			return nil, err
+		}
+		lands = append(lands, land)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	return lands, nil
 }

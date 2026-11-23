@@ -173,3 +173,20 @@ func UpdateLand(land models.UpdateLand, db *sql.DB) (models.UpdateLand, error) {
 
 	return land, nil
 }
+func DeleteLand(landID int64, db *sql.DB) error {
+	result, err := db.Exec("DELETE FROM lands WHERE id = $1", landID)
+	if err != nil {
+		return err
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if rowsAffected == 0 {
+		return fmt.Errorf("land with id %d does not exist", landID)
+	}
+
+	return nil
+}

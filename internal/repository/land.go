@@ -177,19 +177,26 @@ func UpdateLand(land models.UpdateLand, db *sql.DB) (models.UpdateLand, error) {
 
 	return land, nil
 }
+
 func DeleteLand(landID int64, db *sql.DB) error {
-	result, err := db.Exec("DELETE FROM lands WHERE id = $1", landID)
+	if landID <= 0 {
+		return fmt.Errorf("invalid land ID")
+	}
+
+	query := "UPDATE lands SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL"
+
+	result, err := db.Exec(query, landID)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to delete land: %w", err)
 	}
 
 	rowsAffected, err := result.RowsAffected()
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to get affected rows: %w", err)
 	}
 
 	if rowsAffected == 0 {
-		return fmt.Errorf("land with id %d does not exist", landID)
+		return fmt.Errorf("land with ID %d not found", landID)
 	}
 
 	return nil

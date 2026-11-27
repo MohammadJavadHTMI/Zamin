@@ -43,8 +43,9 @@ type LandFilter struct {
 	MaxArea  *float64
 }
 type LandSearch struct {
-	ID          *int64  `json:"id"`
-	Title       *string `json:"title"`
-	Description *string `json:"description"`
-	Address     *string `json:"address"`
+	Search      *string
+	Title       *string
+	Description *string
+	Address     *string
+	Filter      LandFilter
 }

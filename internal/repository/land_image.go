@@ -54,6 +54,14 @@ func InsertIntoLandImages(landImages []models.LandImage, landID int64, tx *sql.T
 	return nil
 }
 
+func GetImagesByLandIDs(landIDs []int64, db *sql.DB) ([]models.LandImage, error) {
+	if len(landIDs) == 0 {
+		return []models.LandImage{}, nil
+	}
+	query := queryImages + " WHERE land_id = ANY($1) ORDER BY land_id, sort_order"
+	return QueryImages(query, []any{landIDs}, db)
+}
+
 // ---------------- query
 
 const queryImages = "SELECT id,land_id,storage_key,alt_text,sort_order,id_primary,created_at FROM land_images ORDER BY sort_order ASC"

@@ -63,3 +63,10 @@ func QueryFeature(query string, args []any, db *sql.DB) ([]models.LandFeature, e
 	}
 	return features, nil
 }
+func GetFeaturesByLandIDs(landIDs []int64, db *sql.DB) ([]models.LandFeature, error) {
+	if len(landIDs) == 0 {
+		return []models.LandFeature{}, nil
+	}
+	query := queryFeature + " WHERE land_id = ANY($1) ORDER BY land_id, feature_id"
+	return QueryFeature(query, []any{landIDs}, db)
+}

@@ -297,7 +297,72 @@ func GetLandsPaginated(limit, offset int, db *sql.DB) ([]models.Land, error) {
 
 	query := queryLand + " WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT $1 OFFSET $2"
 
-	return QueryLands(query, []any{limit, offset}, db)
+	lands, err := QueryLands(query, []any{limit, offset}, db)
+	if err != nil {
+		return nil, err
+	}
+	lands, err = LoadLandRelations(lands, db)
+
+	if err != nil {
+		return nil, err
+	}
+	return lands, nil
+}
+func LoadLandRelations(lands []models.Land, db *sql.DB) ([]models.Land, error) {
+	landsIDs := ExtractLandIDs(lands)
+	images, err := GetImagesByLandIDs(landsIDs, db)
+	if err != nil {
+		return nil, err
+	}
+	features, err := GetFeaturesByLandIDs(landsIDs, db)
+	if err != nil {
+		return nil, err
+	}
+	translations, err := GetTranslationsByLandIDs(landsIDs, db)
+	if err != nil {
+		return nil, err
+	}
+	lands = AttachLandRelations(lands, images, features, translations)
+	return lands, nil
+}
+func AttachLandRelations(lands []models.Land, images []models.LandImage, features []models.LandFeature, translations []models.LandTranslation) []models.Land {
+	imageMap := make(map[int64][]models.LandImage)
+	translationMap := make(map[int64][]models.LandTranslation)
+	featureMap := make(map[int64][]models.LandFeature)
+	for _, image := range images {
+		imageMap[image.LandID] = append(imageMap[image.LandID], image)
+	}
+	for _, translations := range translations {
+		translationMap[translations.LandID] = append(translationMap[translations.LandID], translations)
+	}
+
+	for _, feature := range features {
+		featureMap[feature.LandID] = append(featureMap[feature.LandID], feature)
+	}
+
+	for i, land := range lands {
+		lands[i].Images = imageMap[land.ID]
+		lands[i].Features = featureMap[land.ID]
+		lands[i].Translations = translationMap[land.ID]
+	}
+
+	return lands
+}
+
+func ExtractLandIDs(lands []models.Land) []int64 {
+	if len(lands) == 0 {
+		return nil
+	}
+
+	landIDs := make([]int64, 0, len(lands))
+
+	for _, land := range lands {
+		if land.ID > 0 {
+			landIDs = append(landIDs, land.ID)
+		}
+	}
+
+	return landIDs
 }
 func FilterLands(filters models.LandFilter, limit, offset int, db *sql.DB) ([]models.Land, error) {
 	if limit <= 0 {
@@ -351,4 +416,7 @@ func FilterLands(filters models.LandFilter, limit, offset int, db *sql.DB) ([]mo
 	query += fmt.Sprintf(" OFFSET $%d", len(args))
 
 	return QueryLands(query, args, db)
+}
+func SearchLand(search models.LandSearch, limit, offset int, db *sql.DB) ([]models.Land, error) {
+	return nil, nil
 }

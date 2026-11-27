@@ -77,3 +77,10 @@ func QueryTranslations(query string, args []any, db *sql.DB) ([]models.LandTrans
 	}
 	return translations, nil
 }
+func GetTranslationsByLandIDs(landIDs []int64, db *sql.DB) ([]models.LandTranslation, error) {
+	if len(landIDs) == 0 {
+		return []models.LandTranslation{}, nil
+	}
+	query := queryTranslations + " WHERE land_id = ANY($1) ORDER BY land_id, language_code"
+	return QueryTranslations(query, []any{landIDs}, db)
+}

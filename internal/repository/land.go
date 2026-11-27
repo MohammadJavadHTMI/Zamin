@@ -286,3 +286,16 @@ func QueryLands(query string, args []any, db *sql.DB) ([]models.Land, error) {
 	}
 	return lands, nil
 }
+func GetLandsPaginated(limit, offset int, db *sql.DB) ([]models.Land, error) {
+	if limit <= 0 {
+		return nil, fmt.Errorf("invalid limit")
+	}
+
+	if offset < 0 {
+		return nil, fmt.Errorf("invalid offset")
+	}
+
+	query := queryLand + " WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT $1 OFFSET $2"
+
+	return QueryLands(query, []any{limit, offset}, db)
+}

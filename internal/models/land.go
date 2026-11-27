@@ -35,3 +35,10 @@ type UpdateLand struct {
 	Status      *string   `json:"status"`
 	UpdatedAt   time.Time `json:"updatedAt"`
 }
+type LandFilter struct {
+	Status   *string
+	MinPrice *int64
+	MaxPrice *int64
+	MinArea  *float64
+	MaxArea  *float64
+}

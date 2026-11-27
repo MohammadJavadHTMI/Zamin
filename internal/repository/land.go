@@ -228,7 +228,7 @@ func GetLandsByID(landID int64, db *sql.DB) (models.Land, error) {
 }
 
 // ---------------- query
-const queryLand = "SELECT id,title,description,area_sqm,price,address,latitude,longitude,map_link,status,created_at,updated_at FROM lands"
+const queryLand = "SELECT id,title,description,area_sqm,price,address,latitude,longitude,map_link,status,created_at,updated_at FROM lands "
 
 func QueryLand(query string, args []any, db *sql.DB) (models.Land, error) {
 	var land models.Land
@@ -298,4 +298,57 @@ func GetLandsPaginated(limit, offset int, db *sql.DB) ([]models.Land, error) {
 	query := queryLand + " WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT $1 OFFSET $2"
 
 	return QueryLands(query, []any{limit, offset}, db)
+}
+func FilterLands(filters models.LandFilter, limit, offset int, db *sql.DB) ([]models.Land, error) {
+	if limit <= 0 {
+		return nil, fmt.Errorf("invalid limit")
+	}
+
+	if offset < 0 {
+		return nil, fmt.Errorf("invalid offset")
+	}
+
+	var conditions []string
+	var args []any
+
+	conditions = append(conditions, "deleted_at IS NULL")
+
+	if filters.Status != nil {
+		if *filters.Status == "" {
+			return nil, fmt.Errorf("invalid status")
+		}
+
+		args = append(args, *filters.Status)
+		conditions = append(conditions, fmt.Sprintf("status = $%d", len(args)))
+	}
+
+	if filters.MinPrice != nil {
+		args = append(args, *filters.MinPrice)
+		conditions = append(conditions, fmt.Sprintf("price >= $%d", len(args)))
+	}
+
+	if filters.MaxPrice != nil {
+		args = append(args, *filters.MaxPrice)
+		conditions = append(conditions, fmt.Sprintf("price <= $%d", len(args)))
+	}
+
+	if filters.MinArea != nil {
+		args = append(args, *filters.MinArea)
+		conditions = append(conditions, fmt.Sprintf("area_sqm >= $%d", len(args)))
+	}
+
+	if filters.MaxArea != nil {
+		args = append(args, *filters.MaxArea)
+		conditions = append(conditions, fmt.Sprintf("area_sqm <= $%d", len(args)))
+	}
+
+	query := queryLand + " WHERE " + strings.Join(conditions, " AND ")
+
+	args = append(args, limit)
+	query += fmt.Sprintf(" ORDER BY created_at DESC LIMIT $%d", len(args))
+
+	args = append(args, offset)
+	query += fmt.Sprintf(" OFFSET $%d", len(args))
+
+	return QueryLands(query, args, db)
 }

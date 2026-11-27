@@ -522,18 +522,12 @@ func buildLandConditions(filters models.LandFilter) ([]string, []any, error) {
 
 // ---------------- search
 
-func SearchLand(
-	search models.LandSearch,
-	limit, offset int,
-	db *sql.DB,
-) ([]models.Land, error) {
+func SearchLand(search models.LandSearch, limit, offset int, db *sql.DB) ([]models.Land, error) {
 	if err := validatePagination(limit, offset); err != nil {
 		return nil, err
 	}
 
-	hasSpecificSearch := search.Title != nil ||
-		search.Description != nil ||
-		search.Address != nil
+	hasSpecificSearch := search.Title != nil || search.Description != nil || search.Address != nil
 
 	if search.Search != nil && hasSpecificSearch {
 		return nil, errors.New("general and specific search cannot be used together")

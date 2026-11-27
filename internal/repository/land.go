@@ -531,7 +531,6 @@ func SearchLand(
 		return nil, err
 	}
 
-	// General search and specific search cannot be used together.
 	hasSpecificSearch := search.Title != nil ||
 		search.Description != nil ||
 		search.Address != nil
@@ -545,7 +544,6 @@ func SearchLand(
 		return nil, err
 	}
 
-	// General search across title, description and address.
 	if search.Search != nil {
 		searchText := strings.TrimSpace(*search.Search)
 
@@ -564,7 +562,6 @@ func SearchLand(
 		))
 	}
 
-	// Specific search across selected fields.
 	if hasSpecificSearch {
 		var searchConditions []string
 
@@ -618,8 +615,6 @@ func SearchLand(
 
 	return QueryPaginatedLands(query, args, limit, offset, db)
 }
-
-// ---------------- validation
 
 func validatePagination(limit, offset int) error {
 	if limit <= 0 {

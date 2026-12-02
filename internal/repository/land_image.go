@@ -11,19 +11,7 @@ func InsertIntoLandImages(landImages []models.LandImage, landID int64, tx *sql.T
 	if len(landImages) == 0 {
 		return nil
 	}
-
-	query := `
-		INSERT INTO land_images (
-			land_id,
-			storage_key,
-			alt_text,
-			sort_order,
-			is_primary,
-			created_at
-		)
-		VALUES
-	`
-
+	query := insertImages
 	args := make([]any, 0, len(landImages)*6)
 
 	for i, img := range landImages {
@@ -63,8 +51,9 @@ func GetImagesByLandIDs(landIDs []int64, db *sql.DB) ([]models.LandImage, error)
 }
 
 // ---------------- query
-
+const insertImages = "INSERT INTO land_images (land_id, storage_key, alt_text, sort_order, is_primary, created_at ) VALUES "
 const queryImages = "SELECT id,land_id,storage_key,alt_text,sort_order,id_primary,created_at FROM land_images ORDER BY sort_order ASC"
+const deleteImages = "DELETE FROM land_images "
 
 func GetImagesByLandID(landID int64, db *sql.DB) ([]models.LandImage, error) {
 	query := queryImages + "WHERE land_id = $1"
@@ -91,4 +80,23 @@ func QueryImages(query string, args []any, db *sql.DB) ([]models.LandImage, erro
 		return nil, err
 	}
 	return images, nil
+}
+
+// ---------------- update
+
+func UpdateLandImages(images []models.LandImage, landID int64, tx *sql.Tx) error {
+	err := DeleteImagesByLandID(landID, tx)
+	if err != nil {
+		return err
+	}
+
+	err = InsertIntoLandImages(images, landID, tx)
+	return err
+}
+func DeleteImagesByLandID(landID int64, tx *sql.Tx) error {
+	_, err := tx.Exec(deleteImages+" WHERE land_id = $1 ", landID)
+	if err != nil {
+		return err
+	}
+	return nil
 }

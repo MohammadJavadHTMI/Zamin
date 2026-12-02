@@ -91,86 +91,125 @@ func InsertIntoLand(land models.Land, tx *sql.Tx) (models.Land, error) {
 }
 
 // ---------------- updater
+func UpdateLand(landUpdate models.UpdateLand, db *sql.DB) (models.Land, error) {
+	var land models.Land
+	tx, err := db.Begin()
+	if err != nil {
+		return models.Land{}, err
+	}
+	defer tx.Rollback()
+	land, err = UpdateLandInfo(landUpdate.LandInfo, tx)
+	if err != nil {
+		return models.Land{}, err
+	}
+	// land.Images, err = ReplaceLandImages(landUpdate.Images, tx)
+	if err != nil {
+		return models.Land{}, err
+	}
+	// land.Features, err = ReplaceLandFeatures(landUpdate.Features, tx)
+	if err != nil {
+		return models.Land{}, err
+	}
+	// land.Translations, err = ReplaceLandTranslations(landUpdate.Translations, tx)
+	if err != nil {
+		return models.Land{}, err
+	}
 
-func UpdateLand(land models.UpdateLand, db *sql.DB) (models.UpdateLand, error) {
-	if land.ID <= 0 {
-		return models.UpdateLand{}, fmt.Errorf("invalid land ID")
+	err = tx.Commit()
+	if err != nil {
+		return models.Land{}, err
+	}
+	return land, nil
+}
+func UpdateLandInfo(landInfo models.UpdateLandInfo, tx *sql.Tx) (models.Land, error) {
+	var land models.Land
+	if landInfo.ID <= 0 {
+		return models.Land{}, fmt.Errorf("invalid land ID")
 	}
 
 	var setClauses []string
 	var args []any
 
-	if land.Title != nil {
+	if landInfo.Title != nil {
 		setClauses = append(setClauses, fmt.Sprintf("title = $%d", len(args)+1))
-		args = append(args, *land.Title)
+		land.Title = *landInfo.Title
+		args = append(args, *landInfo.Title)
 	}
 
-	if land.Description != nil {
+	if landInfo.Description != nil {
 		setClauses = append(setClauses, fmt.Sprintf("description = $%d", len(args)+1))
-		args = append(args, *land.Description)
+		land.Description = *landInfo.Description
+		args = append(args, *landInfo.Description)
 	}
 
-	if land.AreaSqm != nil {
+	if landInfo.AreaSqm != nil {
 		setClauses = append(setClauses, fmt.Sprintf("area_sqm = $%d", len(args)+1))
-		args = append(args, *land.AreaSqm)
+		land.AreaSqm = *landInfo.AreaSqm
+		args = append(args, *landInfo.AreaSqm)
 	}
 
-	if land.Price != nil {
+	if landInfo.Price != nil {
 		setClauses = append(setClauses, fmt.Sprintf("price = $%d", len(args)+1))
-		args = append(args, *land.Price)
+		land.Price = *landInfo.Price
+		args = append(args, *landInfo.Price)
 	}
 
-	if land.Address != nil {
+	if landInfo.Address != nil {
 		setClauses = append(setClauses, fmt.Sprintf("address = $%d", len(args)+1))
-		args = append(args, *land.Address)
+		land.Address = landInfo.Address
+		args = append(args, *landInfo.Address)
 	}
 
-	if land.Longitude != nil {
+	if landInfo.Longitude != nil {
 		setClauses = append(setClauses, fmt.Sprintf("longitude = $%d", len(args)+1))
-		args = append(args, *land.Longitude)
+		land.Longitude = *landInfo.Longitude
+		args = append(args, *landInfo.Longitude)
 	}
 
-	if land.Latitude != nil {
+	if landInfo.Latitude != nil {
 		setClauses = append(setClauses, fmt.Sprintf("latitude = $%d", len(args)+1))
-		args = append(args, *land.Latitude)
+		land.Latitude = *landInfo.Latitude
+		args = append(args, *landInfo.Latitude)
 	}
 
-	if land.MapLink != nil {
+	if landInfo.MapLink != nil {
 		setClauses = append(setClauses, fmt.Sprintf("map_link = $%d", len(args)+1))
-		args = append(args, *land.MapLink)
+		land.MapLink = landInfo.MapLink
+		args = append(args, *landInfo.MapLink)
 	}
 
-	if land.Status != nil {
+	if landInfo.Status != nil {
 		setClauses = append(setClauses, fmt.Sprintf("status = $%d", len(args)+1))
-		args = append(args, *land.Status)
+		land.Status = *landInfo.Status
+		args = append(args, *landInfo.Status)
 	}
 
 	if len(setClauses) == 0 {
-		return models.UpdateLand{}, fmt.Errorf("no fields provided for update")
+		return models.Land{}, fmt.Errorf("no fields provided for update")
 	}
 
-	land.UpdatedAt = time.Now().UTC()
+	landInfo.UpdatedAt = time.Now().UTC()
 
 	setClauses = append(setClauses, fmt.Sprintf("updated_at = $%d", len(args)+1))
-	args = append(args, land.UpdatedAt)
+	args = append(args, landInfo.UpdatedAt)
 
 	query := "UPDATE lands SET " + strings.Join(setClauses, ", ")
 	query += fmt.Sprintf(" WHERE id = $%d AND deleted_at IS NULL", len(args)+1)
 
-	args = append(args, land.ID)
+	args = append(args, landInfo.ID)
 
-	result, err := db.Exec(query, args...)
+	result, err := tx.Exec(query, args...)
 	if err != nil {
-		return models.UpdateLand{}, fmt.Errorf("failed to update land: %w", err)
+		return models.Land{}, fmt.Errorf("failed to update land: %w", err)
 	}
 
 	rowsAffected, err := result.RowsAffected()
 	if err != nil {
-		return models.UpdateLand{}, fmt.Errorf("failed to get affected rows: %w", err)
+		return models.Land{}, fmt.Errorf("failed to get affected rows: %w", err)
 	}
 
 	if rowsAffected == 0 {
-		return models.UpdateLand{}, fmt.Errorf("land with ID %d not found", land.ID)
+		return models.Land{}, fmt.Errorf("land with ID %d not found", landInfo.ID)
 	}
 
 	return land, nil

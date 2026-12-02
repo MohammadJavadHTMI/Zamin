@@ -21,8 +21,13 @@ type Land struct {
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
-
 type UpdateLand struct {
+	LandInfo     UpdateLandInfo
+	Images       LandImage
+	Features     LandFeature
+	Translations LandTranslation
+}
+type UpdateLandInfo struct {
 	ID          int64     `json:"id"`
 	Title       *string   `json:"title"`
 	Description *string   `json:"description"`

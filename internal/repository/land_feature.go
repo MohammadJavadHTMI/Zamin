@@ -11,13 +11,7 @@ func InsertLandFeatures(features []models.LandFeature, landID int64, tx *sql.Tx)
 		return nil
 	}
 
-	query := `
-		INSERT INTO land_features (
-			land_id,
-			feature_id
-		)
-		VALUES
-	`
+	query := insertFeatures
 
 	args := make([]any, 0, len(features)*2)
 
@@ -35,7 +29,9 @@ func InsertLandFeatures(features []models.LandFeature, landID int64, tx *sql.Tx)
 	return err
 }
 
+const insertFeatures = " INSERT INTO land_features ( land_id, feature_id )  VALUES "
 const queryFeature = "SELECT lf.land_id,f.name,f.slug,lf.created_at FROM land_features lf  INNER JOIN  features f  ON f.id = lf.feature_id "
+const deleteFeatures = "DELETE FROM land_features "
 
 func GetLandFeatureByLandID(land_id int64, db *sql.DB) ([]models.LandFeature, error) {
 	query := queryFeature + "WHERE lf.land_id = $1"
@@ -69,4 +65,17 @@ func GetFeaturesByLandIDs(landIDs []int64, db *sql.DB) ([]models.LandFeature, er
 	}
 	query := queryFeature + " WHERE land_id = ANY($1) ORDER BY land_id, feature_id"
 	return QueryFeature(query, []any{landIDs}, db)
+}
+
+func ReplaceFeatures(features []models.LandFeature, landID int64, tx *sql.Tx) error {
+	err := DeleteFeaturesByLandID(landID, tx)
+	if err != nil {
+		return err
+	}
+	return InsertLandFeatures(features, landID, tx)
+}
+
+func DeleteFeaturesByLandID(landID int64, tx *sql.Tx) error {
+	_, err := tx.Exec(deleteFeatures+" WHERE land_id = $1", landID)
+	return err
 }

@@ -697,10 +697,19 @@ func validatePagination(limit, offset int) error {
 
 	return nil
 }
-func GetLandByID(landID int64, tx DBTX) (models.Land, error) {
-	land, err := QueryLand(queryLand+" WHERE id = $1", []any{landID}, tx)
+func GetLandByID(landID int64, db DBTX) (models.Land, error) {
+	if landID <= 0 {
+		return models.Land{}, fmt.Errorf("invalid land ID")
+	}
+
+	land, err := QueryLand(
+		queryLand+" WHERE id = $1 AND deleted_at IS NULL",
+		[]any{landID},
+		db,
+	)
 	if err != nil {
 		return models.Land{}, err
 	}
+
 	return land, nil
 }

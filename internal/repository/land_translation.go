@@ -50,6 +50,7 @@ func InsertIntoLandTranslation(landTranslations []models.LandTranslation, landID
 }
 
 const queryTranslations = "SELECT id,land_id,language_code,title,description,created_at,updated_at FROM land_translations"
+const deleteTranslations = "DELETE FROM land_images "
 
 func GetLandTranslationByLandID(land_id int64, db *sql.DB) ([]models.LandTranslation, error) {
 	query := queryTranslations + "WHERE land_id = $1"
@@ -83,4 +84,29 @@ func GetTranslationsByLandIDs(landIDs []int64, db *sql.DB) ([]models.LandTransla
 	}
 	query := queryTranslations + " WHERE land_id = ANY($1) ORDER BY land_id, language_code"
 	return QueryTranslations(query, []any{landIDs}, db)
+}
+
+func ReplaceLandTranslations(translations []models.LandTranslation, landID int64, tx *sql.Tx) error {
+	if landID <= 0 {
+		return fmt.Errorf("invalid land ID")
+	}
+
+	if err := DeleteTranslationsByLandID(landID, tx); err != nil {
+		return err
+	}
+
+	return InsertIntoLandTranslation(translations, landID, tx)
+}
+
+func DeleteTranslationsByLandID(landID int64, tx *sql.Tx) error {
+	if landID <= 0 {
+		return fmt.Errorf("invalid land ID")
+	}
+
+	_, err := tx.Exec(deleteTranslations+" WHERE land_id = $1", landID)
+	if err != nil {
+		return fmt.Errorf("failed to delete land translations: %w", err)
+	}
+
+	return nil
 }

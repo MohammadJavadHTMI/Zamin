@@ -11,6 +11,12 @@ import (
 	"zamin/internal/models"
 )
 
+type DBTX interface {
+	Query(query string, args ...any) (*sql.Rows, error)
+	QueryRow(query string, args ...any) *sql.Row
+	Exec(query string, args ...any) (sql.Result, error)
+}
+
 // ---------------- create
 
 func CreateLand(ctx context.Context, land models.Land, db *sql.DB) (models.Land, error) {
@@ -91,38 +97,53 @@ func InsertIntoLand(land models.Land, tx *sql.Tx) (models.Land, error) {
 }
 
 // ---------------- updater
+
 func UpdateLand(landUpdate models.UpdateLand, db *sql.DB) (models.Land, error) {
-	var land models.Land
+	landID := landUpdate.LandInfo.ID
+	if landID <= 0 {
+		return models.Land{}, fmt.Errorf("invalid land ID")
+	}
+
 	tx, err := db.Begin()
 	if err != nil {
-		return models.Land{}, err
+		return models.Land{}, fmt.Errorf("failed to begin transaction: %w", err)
 	}
 	defer tx.Rollback()
-	land, err = UpdateLandInfo(landUpdate.LandInfo, tx)
-	if err != nil {
-		return models.Land{}, err
-	}
-	// land.Images, err = ReplaceLandImages(landUpdate.Images, tx)
-	if err != nil {
-		return models.Land{}, err
-	}
-	// land.Features, err = ReplaceLandFeatures(landUpdate.Features, tx)
-	if err != nil {
-		return models.Land{}, err
-	}
-	// land.Translations, err = ReplaceLandTranslations(landUpdate.Translations, tx)
+
+	land, err := UpdateLandInfo(landUpdate.LandInfo, tx)
 	if err != nil {
 		return models.Land{}, err
 	}
 
-	err = tx.Commit()
-	if err != nil {
-		return models.Land{}, err
+	if landUpdate.Images != nil {
+		if err := ReplaceLandImages(landUpdate.Images, landID, tx); err != nil {
+			return models.Land{}, err
+		}
+		land.Images = landUpdate.Images
 	}
+
+	if landUpdate.Features != nil {
+		if err := ReplaceLandFeatures(landUpdate.Features, landID, tx); err != nil {
+			return models.Land{}, err
+		}
+		land.Features = landUpdate.Features
+	}
+
+	if landUpdate.Translations != nil {
+		if err := ReplaceLandTranslations(landUpdate.Translations, landID, tx); err != nil {
+			return models.Land{}, err
+		}
+		land.Translations = landUpdate.Translations
+	}
+
+	if err := tx.Commit(); err != nil {
+		return models.Land{}, fmt.Errorf("failed to commit transaction: %w", err)
+	}
+
 	return land, nil
 }
+
 func UpdateLandInfo(landInfo models.UpdateLandInfo, tx *sql.Tx) (models.Land, error) {
-	var land models.Land
 	if landInfo.ID <= 0 {
 		return models.Land{}, fmt.Errorf("invalid land ID")
 	}
@@ -132,84 +153,100 @@ func UpdateLandInfo(landInfo models.UpdateLandInfo, tx *sql.Tx) (models.Land, er
 
 	if landInfo.Title != nil {
 		setClauses = append(setClauses, fmt.Sprintf("title = $%d", len(args)+1))
-		land.Title = *landInfo.Title
 		args = append(args, *landInfo.Title)
 	}
 
 	if landInfo.Description != nil {
 		setClauses = append(setClauses, fmt.Sprintf("description = $%d", len(args)+1))
-		land.Description = *landInfo.Description
 		args = append(args, *landInfo.Description)
 	}
 
 	if landInfo.AreaSqm != nil {
 		setClauses = append(setClauses, fmt.Sprintf("area_sqm = $%d", len(args)+1))
-		land.AreaSqm = *landInfo.AreaSqm
 		args = append(args, *landInfo.AreaSqm)
 	}
 
 	if landInfo.Price != nil {
 		setClauses = append(setClauses, fmt.Sprintf("price = $%d", len(args)+1))
-		land.Price = *landInfo.Price
 		args = append(args, *landInfo.Price)
 	}
 
 	if landInfo.Address != nil {
 		setClauses = append(setClauses, fmt.Sprintf("address = $%d", len(args)+1))
-		land.Address = landInfo.Address
 		args = append(args, *landInfo.Address)
 	}
 
 	if landInfo.Longitude != nil {
 		setClauses = append(setClauses, fmt.Sprintf("longitude = $%d", len(args)+1))
-		land.Longitude = *landInfo.Longitude
 		args = append(args, *landInfo.Longitude)
 	}
 
 	if landInfo.Latitude != nil {
 		setClauses = append(setClauses, fmt.Sprintf("latitude = $%d", len(args)+1))
-		land.Latitude = *landInfo.Latitude
 		args = append(args, *landInfo.Latitude)
 	}
 
 	if landInfo.MapLink != nil {
 		setClauses = append(setClauses, fmt.Sprintf("map_link = $%d", len(args)+1))
-		land.MapLink = landInfo.MapLink
 		args = append(args, *landInfo.MapLink)
 	}
 
 	if landInfo.Status != nil {
 		setClauses = append(setClauses, fmt.Sprintf("status = $%d", len(args)+1))
-		land.Status = *landInfo.Status
 		args = append(args, *landInfo.Status)
 	}
 
 	if len(setClauses) == 0 {
-		return models.Land{}, fmt.Errorf("no fields provided for update")
+		return GetLandByID(landInfo.ID, tx)
 	}
 
-	landInfo.UpdatedAt = time.Now().UTC()
-
 	setClauses = append(setClauses, fmt.Sprintf("updated_at = $%d", len(args)+1))
-	args = append(args, landInfo.UpdatedAt)
+	args = append(args, time.Now().UTC())
 
-	query := "UPDATE lands SET " + strings.Join(setClauses, ", ")
-	query += fmt.Sprintf(" WHERE id = $%d AND deleted_at IS NULL", len(args)+1)
+	query := `
+		UPDATE lands
+		SET ` + strings.Join(setClauses, ", ") + `
+		WHERE id = $` + fmt.Sprint(len(args)+1) + `
+		AND deleted_at IS NULL
+		RETURNING
+			id,
+			title,
+			description,
+			area_sqm,
+			price,
+			address,
+			latitude,
+			longitude,
+			map_link,
+			status,
+			created_at,
+			updated_at
+	`
 
 	args = append(args, landInfo.ID)
 
-	result, err := tx.Exec(query, args...)
+	var land models.Land
+
+	err := tx.QueryRow(query, args...).Scan(
+		&land.ID,
+		&land.Title,
+		&land.Description,
+		&land.AreaSqm,
+		&land.Price,
+		&land.Address,
+		&land.Latitude,
+		&land.Longitude,
+		&land.MapLink,
+		&land.Status,
+		&land.CreatedAt,
+		&land.UpdatedAt,
+	)
+
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return models.Land{}, fmt.Errorf("land with ID %d not found", landInfo.ID)
+		}
 		return models.Land{}, fmt.Errorf("failed to update land: %w", err)
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return models.Land{}, fmt.Errorf("failed to get affected rows: %w", err)
-	}
-
-	if rowsAffected == 0 {
-		return models.Land{}, fmt.Errorf("land with ID %d not found", landInfo.ID)
 	}
 
 	return land, nil
@@ -294,7 +331,7 @@ const queryLand = `
 	FROM lands
 `
 
-func QueryLand(query string, args []any, db *sql.DB) (models.Land, error) {
+func QueryLand(query string, args []any, db DBTX) (models.Land, error) {
 	var land models.Land
 
 	err := db.QueryRow(query, args...).Scan(
@@ -659,4 +696,11 @@ func validatePagination(limit, offset int) error {
 	}
 
 	return nil
+}
+func GetLandByID(landID int64, tx DBTX) (models.Land, error) {
+	land, err := QueryLand(queryLand+" WHERE id = $1", []any{landID}, tx)
+	if err != nil {
+		return models.Land{}, err
+	}
+	return land, nil
 }

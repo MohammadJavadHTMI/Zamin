@@ -84,19 +84,27 @@ func QueryImages(query string, args []any, db *sql.DB) ([]models.LandImage, erro
 
 // ---------------- update
 
-func UpdateLandImages(images []models.LandImage, landID int64, tx *sql.Tx) error {
-	err := DeleteImagesByLandID(landID, tx)
-	if err != nil {
+func ReplaceLandImages(images []models.LandImage, landID int64, tx *sql.Tx) error {
+	if landID <= 0 {
+		return fmt.Errorf("invalid land ID")
+	}
+
+	if err := DeleteImagesByLandID(landID, tx); err != nil {
 		return err
 	}
 
-	err = InsertIntoLandImages(images, landID, tx)
-	return err
+	return InsertIntoLandImages(images, landID, tx)
 }
+
 func DeleteImagesByLandID(landID int64, tx *sql.Tx) error {
-	_, err := tx.Exec(deleteImages+" WHERE land_id = $1 ", landID)
-	if err != nil {
-		return err
+	if landID <= 0 {
+		return fmt.Errorf("invalid land ID")
 	}
+
+	_, err := tx.Exec(deleteImages+" WHERE land_id = $1", landID)
+	if err != nil {
+		return fmt.Errorf("failed to delete land images: %w", err)
+	}
+
 	return nil
 }

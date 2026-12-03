@@ -67,15 +67,27 @@ func GetFeaturesByLandIDs(landIDs []int64, db *sql.DB) ([]models.LandFeature, er
 	return QueryFeature(query, []any{landIDs}, db)
 }
 
-func ReplaceFeatures(features []models.LandFeature, landID int64, tx *sql.Tx) error {
-	err := DeleteFeaturesByLandID(landID, tx)
-	if err != nil {
+func ReplaceLandFeatures(features []models.LandFeature, landID int64, tx *sql.Tx) error {
+	if landID <= 0 {
+		return fmt.Errorf("invalid land ID")
+	}
+
+	if err := DeleteFeaturesByLandID(landID, tx); err != nil {
 		return err
 	}
+
 	return InsertLandFeatures(features, landID, tx)
 }
 
 func DeleteFeaturesByLandID(landID int64, tx *sql.Tx) error {
+	if landID <= 0 {
+		return fmt.Errorf("invalid land ID")
+	}
+
 	_, err := tx.Exec(deleteFeatures+" WHERE land_id = $1", landID)
-	return err
+	if err != nil {
+		return fmt.Errorf("failed to delete land features: %w", err)
+	}
+
+	return nil
 }

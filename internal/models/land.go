@@ -23,9 +23,9 @@ type Land struct {
 }
 type UpdateLand struct {
 	LandInfo     UpdateLandInfo
-	Images       LandImage
-	Features     LandFeature
-	Translations LandTranslation
+	Images       []LandImage
+	Features     []LandFeature
+	Translations []LandTranslation
 }
 type UpdateLandInfo struct {
 	ID          int64     `json:"id"`

@@ -55,11 +55,11 @@ const insertImages = "INSERT INTO land_images (land_id, storage_key, alt_text, s
 const queryImages = "SELECT id,land_id,storage_key,alt_text,sort_order,id_primary,created_at FROM land_images ORDER BY sort_order ASC"
 const deleteImages = "DELETE FROM land_images "
 
-func GetImagesByLandID(landID int64, db *sql.DB) ([]models.LandImage, error) {
+func GetImagesByLandID(landID int64, db DBTX) ([]models.LandImage, error) {
 	query := queryImages + "WHERE land_id = $1"
 	return QueryImages(query, []any{landID}, db)
 }
-func QueryImages(query string, args []any, db *sql.DB) ([]models.LandImage, error) {
+func QueryImages(query string, args []any, db DBTX) ([]models.LandImage, error) {
 	var images []models.LandImage
 	rows, err := db.Query(query, args...)
 	if err != nil {

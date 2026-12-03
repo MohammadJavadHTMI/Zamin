@@ -56,22 +56,13 @@ func CreateLand(ctx context.Context, land models.Land, db *sql.DB) (models.Land,
 func InsertIntoLand(land models.Land, tx *sql.Tx) (models.Land, error) {
 	query := `
 		INSERT INTO lands (
-			title,
-			description,
-			area_sqm,
-			price,
-			address,
-			latitude,
-			longitude,
-			map_link,
-			status,
-			created_at,
-			updated_at
+			title, description, area_sqm, price, address,
+			latitude, longitude, map_link, status
 		)
-		VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
-		)
-		RETURNING id
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		RETURNING
+			id, title, description, area_sqm, price, address,
+			latitude, longitude, map_link, status, created_at, updated_at
 	`
 
 	err := tx.QueryRow(
@@ -85,12 +76,23 @@ func InsertIntoLand(land models.Land, tx *sql.Tx) (models.Land, error) {
 		land.Longitude,
 		land.MapLink,
 		land.Status,
-		land.CreatedAt,
-		land.UpdatedAt,
-	).Scan(&land.ID)
+	).Scan(
+		&land.ID,
+		&land.Title,
+		&land.Description,
+		&land.AreaSqm,
+		&land.Price,
+		&land.Address,
+		&land.Latitude,
+		&land.Longitude,
+		&land.MapLink,
+		&land.Status,
+		&land.CreatedAt,
+		&land.UpdatedAt,
+	)
 
 	if err != nil {
-		return models.Land{}, fmt.Errorf("failed to insert land and retrieve ID: %w", err)
+		return models.Land{}, err
 	}
 
 	return land, nil
@@ -98,13 +100,13 @@ func InsertIntoLand(land models.Land, tx *sql.Tx) (models.Land, error) {
 
 // ---------------- updater
 
-func UpdateLand(landUpdate models.UpdateLand, db *sql.DB) (models.Land, error) {
+func UpdateLand(ctx context.Context, landUpdate models.UpdateLand, db *sql.DB) (models.Land, error) {
 	landID := landUpdate.LandInfo.ID
 	if landID <= 0 {
 		return models.Land{}, fmt.Errorf("invalid land ID")
 	}
 
-	tx, err := db.Begin()
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return models.Land{}, fmt.Errorf("failed to begin transaction: %w", err)
 	}
@@ -142,7 +144,6 @@ func UpdateLand(landUpdate models.UpdateLand, db *sql.DB) (models.Land, error) {
 
 	return land, nil
 }
-
 func UpdateLandInfo(landInfo models.UpdateLandInfo, tx *sql.Tx) (models.Land, error) {
 	if landInfo.ID <= 0 {
 		return models.Land{}, fmt.Errorf("invalid land ID")
@@ -282,7 +283,7 @@ func DeleteLand(landID int64, db *sql.DB) error {
 
 // ---------------- getters
 
-func GetLandsByID(landID int64, db *sql.DB) (models.Land, error) {
+func GetLandByID(landID int64, db DBTX) (models.Land, error) {
 	if landID <= 0 {
 		return models.Land{}, fmt.Errorf("invalid land ID")
 	}
@@ -696,20 +697,4 @@ func validatePagination(limit, offset int) error {
 	}
 
 	return nil
-}
-func GetLandByID(landID int64, db DBTX) (models.Land, error) {
-	if landID <= 0 {
-		return models.Land{}, fmt.Errorf("invalid land ID")
-	}
-
-	land, err := QueryLand(
-		queryLand+" WHERE id = $1 AND deleted_at IS NULL",
-		[]any{landID},
-		db,
-	)
-	if err != nil {
-		return models.Land{}, err
-	}
-
-	return land, nil
 }

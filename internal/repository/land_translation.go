@@ -52,11 +52,11 @@ func InsertIntoLandTranslation(landTranslations []models.LandTranslation, landID
 const queryTranslations = "SELECT id,land_id,language_code,title,description,created_at,updated_at FROM land_translations"
 const deleteTranslations = "DELETE FROM land_images "
 
-func GetLandTranslationByLandID(land_id int64, db *sql.DB) ([]models.LandTranslation, error) {
+func GetLandTranslationByLandID(land_id int64, db DBTX) ([]models.LandTranslation, error) {
 	query := queryTranslations + "WHERE land_id = $1"
 	return QueryTranslations(query, []any{land_id}, db)
 }
-func QueryTranslations(query string, args []any, db *sql.DB) ([]models.LandTranslation, error) {
+func QueryTranslations(query string, args []any, db DBTX) ([]models.LandTranslation, error) {
 	var translations []models.LandTranslation
 	rows, err := db.Query(query, args...)
 	if err != nil {

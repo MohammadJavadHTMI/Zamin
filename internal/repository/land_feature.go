@@ -33,11 +33,11 @@ const insertFeatures = " INSERT INTO land_features ( land_id, feature_id )  VALU
 const queryFeature = "SELECT lf.land_id,f.name,f.slug,lf.created_at FROM land_features lf  INNER JOIN  features f  ON f.id = lf.feature_id "
 const deleteFeatures = "DELETE FROM land_features "
 
-func GetLandFeatureByLandID(land_id int64, db *sql.DB) ([]models.LandFeature, error) {
+func GetLandFeatureByLandID(land_id int64, db DBTX) ([]models.LandFeature, error) {
 	query := queryFeature + "WHERE lf.land_id = $1"
 	return QueryFeature(query, []any{land_id}, db)
 }
-func QueryFeature(query string, args []any, db *sql.DB) ([]models.LandFeature, error) {
+func QueryFeature(query string, args []any, db DBTX) ([]models.LandFeature, error) {
 	var features []models.LandFeature
 	rows, err := db.Query(query, args...)
 	if err != nil {

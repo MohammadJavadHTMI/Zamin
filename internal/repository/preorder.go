@@ -31,11 +31,7 @@ func scanPreorder(scanner preorderScanner) (models.Preorder, error) {
 	return preorder, nil
 }
 
-func CreatePreorder(
-	ctx context.Context,
-	preorder models.Preorder,
-	db *sql.DB,
-) (models.Preorder, error) {
+func CreatePreorder(ctx context.Context, preorder models.Preorder, db *sql.DB) (models.Preorder, error) {
 	if preorder.LandID <= 0 || preorder.UserID <= 0 {
 		return models.Preorder{}, fmt.Errorf("invalid land or user ID")
 	}
@@ -78,11 +74,7 @@ func CreatePreorder(
 	return createdPreorder, nil
 }
 
-func GetPreorderByID(
-	ctx context.Context,
-	preorderID int64,
-	db *sql.DB,
-) (models.Preorder, error) {
+func GetPreorderByID(ctx context.Context, preorderID int64, db *sql.DB) (models.Preorder, error) {
 	if preorderID <= 0 {
 		return models.Preorder{}, fmt.Errorf("invalid preorder ID")
 	}
@@ -111,12 +103,7 @@ func GetPreorderByID(
 	return preorder, nil
 }
 
-func GetPreordersByUserID(
-	ctx context.Context,
-	userID int64,
-	limit, offset int,
-	db *sql.DB,
-) ([]models.Preorder, error) {
+func GetPreordersByUserID(ctx context.Context, userID int64, limit, offset int, db *sql.DB) ([]models.Preorder, error) {
 	if userID <= 0 {
 		return nil, fmt.Errorf("invalid user ID")
 	}
@@ -139,12 +126,7 @@ func GetPreordersByUserID(
 	)
 }
 
-func GetPreordersByLandID(
-	ctx context.Context,
-	landID int64,
-	limit, offset int,
-	db *sql.DB,
-) ([]models.Preorder, error) {
+func GetPreordersByLandID(ctx context.Context, landID int64, limit, offset int, db *sql.DB) ([]models.Preorder, error) {
 	if landID <= 0 {
 		return nil, fmt.Errorf("invalid land ID")
 	}
@@ -167,11 +149,7 @@ func GetPreordersByLandID(
 	)
 }
 
-func GetPreorders(
-	ctx context.Context,
-	limit, offset int,
-	db *sql.DB,
-) ([]models.Preorder, error) {
+func GetPreorders(ctx context.Context, limit, offset int, db *sql.DB) ([]models.Preorder, error) {
 	return queryPreorders(
 		ctx,
 		db,
@@ -188,12 +166,7 @@ func GetPreorders(
 	)
 }
 
-func queryPreorders(
-	ctx context.Context,
-	db *sql.DB,
-	query string,
-	args ...any,
-) ([]models.Preorder, error) {
+func queryPreorders(ctx context.Context, db *sql.DB, query string, args ...any) ([]models.Preorder, error) {
 	if err := validatePagination(args[len(args)-2].(int), args[len(args)-1].(int)); err != nil {
 		return nil, err
 	}
@@ -222,12 +195,7 @@ func queryPreorders(
 	return preorders, nil
 }
 
-func UpdatePreorderStatus(
-	ctx context.Context,
-	preorderID int64,
-	status string,
-	db *sql.DB,
-) error {
+func UpdatePreorderStatus(ctx context.Context, preorderID int64, status string, db *sql.DB) error {
 	if preorderID <= 0 {
 		return fmt.Errorf("invalid preorder ID")
 	}

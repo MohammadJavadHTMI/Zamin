@@ -16,6 +16,9 @@ type DBTX interface {
 	QueryRow(query string, args ...any) *sql.Row
 	Exec(query string, args ...any) (sql.Result, error)
 }
+type landScanner interface {
+	Scan(args ...any) error
+}
 
 // ---------------- create
 
@@ -332,10 +335,10 @@ const queryLand = `
 	FROM lands
 `
 
-func QueryLand(query string, args []any, db DBTX) (models.Land, error) {
+func scanLand(rows landScanner) (models.Land, error) {
 	var land models.Land
 
-	err := db.QueryRow(query, args...).Scan(
+	err := rows.Scan(
 		&land.ID,
 		&land.Title,
 		&land.Description,
@@ -349,6 +352,15 @@ func QueryLand(query string, args []any, db DBTX) (models.Land, error) {
 		&land.CreatedAt,
 		&land.UpdatedAt,
 	)
+	if err != nil {
+		return land, fmt.Errorf("failed to scan land row: %w", err)
+	}
+	return land, nil
+}
+func QueryLand(query string, args []any, db DBTX) (models.Land, error) {
+	var land models.Land
+
+	land, err := scanLand(db.QueryRow(query, args...))
 
 	if err != nil {
 		return models.Land{}, fmt.Errorf("failed to scan land: %w", err)
@@ -357,7 +369,7 @@ func QueryLand(query string, args []any, db DBTX) (models.Land, error) {
 	return land, nil
 }
 
-func QueryLands(query string, args []any, db *sql.DB) ([]models.Land, error) {
+func QueryLands(query string, args []any, db DBTX) ([]models.Land, error) {
 	lands := make([]models.Land, 0)
 
 	rows, err := db.Query(query, args...)
@@ -367,26 +379,10 @@ func QueryLands(query string, args []any, db *sql.DB) ([]models.Land, error) {
 	defer rows.Close()
 
 	for rows.Next() {
-		var land models.Land
-
-		err := rows.Scan(
-			&land.ID,
-			&land.Title,
-			&land.Description,
-			&land.AreaSqm,
-			&land.Price,
-			&land.Address,
-			&land.Latitude,
-			&land.Longitude,
-			&land.MapLink,
-			&land.Status,
-			&land.CreatedAt,
-			&land.UpdatedAt,
-		)
+		land, err := scanLand(rows)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan land row: %w", err)
 		}
-
 		lands = append(lands, land)
 	}
 

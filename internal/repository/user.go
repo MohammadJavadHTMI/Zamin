@@ -12,6 +12,10 @@ import (
 
 const userQuery = "SELECT u.id, u.first_name, u.last_name, u.phone, u.email, u.national_id, u.password_hash, u.phone_verified_at, u.is_active, u.created_at, u.updated_at, COALESCE(ARRAY_AGG(r.name) FILTER (WHERE r.name IS NOT NULL), ARRAY[]::text[]) FROM users u LEFT JOIN user_role ur ON ur.user_id = u.id LEFT JOIN roles r ON r.id = ur.role_id"
 
+type userScanner interface {
+	Scan(dest ...any) error
+}
+
 // ---------------- create
 
 func CreateUser(user models.User, db *sql.DB) (models.User, error) {
@@ -77,34 +81,62 @@ func InsertUserRole(userID int64, roleNames []string, tx *sql.Tx) error {
 
 // ---------------- query
 
-func QueryUser(query string, args []any, db *sql.DB) (models.User, error) {
+func scanUser(scanner userScanner) (models.User, error) {
 	var user models.User
 
-	err := db.QueryRow(query, args...).Scan(&user.ID, &user.FirstName, &user.LastName, &user.Phone, &user.Email, &user.NationalID, &user.PasswordHash, &user.PhoneVerifiedAt, &user.IsActive, &user.CreatedAt, &user.UpdatedAt, pq.Array(&user.Roles))
-	return user, err
+	err := scanner.Scan(
+		&user.ID,
+		&user.FirstName,
+		&user.LastName,
+		&user.Phone,
+		&user.Email,
+		&user.NationalID,
+		&user.PasswordHash,
+		&user.PhoneVerifiedAt,
+		&user.IsActive,
+		&user.CreatedAt,
+		&user.UpdatedAt,
+		pq.Array(&user.Roles),
+	)
+	if err != nil {
+		return models.User{}, fmt.Errorf("failed to scan user: %w", err)
+	}
+
+	return user, nil
 }
 
-func QueryUsers(query string, args []any, db *sql.DB) ([]models.User, error) {
+func QueryUser(query string, args []any, db DBTX) (models.User, error) {
+	user, err := scanUser(db.QueryRow(query, args...))
+	if err != nil {
+		return models.User{}, fmt.Errorf("failed to query user: %w", err)
+	}
+
+	return user, nil
+}
+
+func QueryUsers(query string, args []any, db DBTX) ([]models.User, error) {
+	var users []models.User
+
 	rows, err := db.Query(query, args...)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to query users: %w", err)
 	}
 	defer rows.Close()
 
-	var users []models.User
-
 	for rows.Next() {
-		var user models.User
-
-		err := rows.Scan(&user.ID, &user.FirstName, &user.LastName, &user.Phone, &user.Email, &user.NationalID, &user.PasswordHash, &user.PhoneVerifiedAt, &user.IsActive, &user.CreatedAt, &user.UpdatedAt, pq.Array(&user.Roles))
+		user, err := scanUser(rows)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("failed to scan user row: %w", err)
 		}
 
 		users = append(users, user)
 	}
 
-	return users, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed while iterating user rows: %w", err)
+	}
+
+	return users, nil
 }
 
 // ---------------- getters

@@ -16,8 +16,9 @@ type DBTX interface {
 	QueryRow(query string, args ...any) *sql.Row
 	Exec(query string, args ...any) (sql.Result, error)
 }
-type landScanner interface {
+type Scanner interface {
 	Scan(args ...any) error
+	Err() error
 }
 
 // ---------------- create
@@ -335,7 +336,7 @@ const queryLand = `
 	FROM lands
 `
 
-func scanLand(rows landScanner) (models.Land, error) {
+func scanLand(rows Scanner) (models.Land, error) {
 	var land models.Land
 
 	err := rows.Scan(

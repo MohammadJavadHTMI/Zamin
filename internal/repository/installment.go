@@ -1,15 +1,20 @@
 package repository
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 
 	"zamin/internal/models"
 )
 
-const queryInstallment = "SELECT id, preorder_id, installment_number, amount,due_date, status, paid_at, created_at, updated_at FROM installments;"
+const queryInstallment = `
+	SELECT id, preorder_id, installment_number, amount,
+	       due_date, status, paid_at, created_at, updated_at
+	FROM installments
+`
 
-func CreateInstallment(installment models.Installment, db DBTX) (models.Installment, error) {
+func CreateInstallment(ctx context.Context, installment models.Installment, db DBTX) (models.Installment, error) {
 	if installment.PreorderID <= 0 {
 		return models.Installment{}, fmt.Errorf("invalid preorder ID")
 	}
@@ -22,73 +27,72 @@ func CreateInstallment(installment models.Installment, db DBTX) (models.Installm
 		return models.Installment{}, fmt.Errorf("invalid installment amount")
 	}
 
-	query := "INSERT INTO installments (preorder_id,installment_number,amount,due_date ) VALUES ($1, $2, $3, $4) RETURNING id, preorder_id, installment_number, amount,due_date, status, paid_at, created_at, updated_at"
+	query := `
+		INSERT INTO installments (
+			preorder_id, installment_number, amount, due_date
+		)
+		VALUES ($1, $2, $3, $4)
+		RETURNING id, preorder_id, installment_number, amount,
+		          due_date, status, paid_at, created_at, updated_at
+	`
 
-	return scanInstallment(db.QueryRow(
+	installment, err := scanInstallment(db.QueryRowContext(
+		ctx,
 		query,
 		installment.PreorderID,
 		installment.InstallmentNumber,
 		installment.Amount,
 		installment.DueDate,
 	))
-}
-
-func GetInstallmentByID(installmentID int64, db DBTX) (models.Installment, error) {
-	query := queryInstallment + " WHERE id = $1"
-
-	installment, err := scanInstallment(db.QueryRow(query, installmentID))
 	if err != nil {
-		return models.Installment{}, err
+		return models.Installment{}, fmt.Errorf("failed to create installment: %w", err)
 	}
 
 	return installment, nil
 }
 
-func GetInstallmentsByPreorderID(preorderID int64, db DBTX) ([]models.Installment, error) {
+func GetInstallmentByID(ctx context.Context, installmentID int64, db DBTX) (models.Installment, error) {
+	query := queryInstallment + " WHERE id = $1"
+
+	installment, err := scanInstallment(
+		db.QueryRowContext(ctx, query, installmentID),
+	)
+	if err != nil {
+		return models.Installment{}, fmt.Errorf("failed to get installment: %w", err)
+	}
+
+	return installment, nil
+}
+
+func GetInstallmentsByPreorderID(ctx context.Context, preorderID int64, db DBTX) ([]models.Installment, error) {
 	if preorderID <= 0 {
 		return nil, fmt.Errorf("invalid preorder ID")
 	}
 
 	query := queryInstallment + " WHERE preorder_id = $1 ORDER BY installment_number"
 
-	return QueryInstallments(query, []any{preorderID}, db)
+	return QueryInstallments(ctx, query, []any{preorderID}, db)
 }
 
-func QueryInstallments(query string, args []any, db DBTX) ([]models.Installment, error) {
-	rows, err := db.Query(query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var installments []models.Installment
-
-	for rows.Next() {
-		installment, err := scanInstallment(rows)
-		if err != nil {
-			return nil, err
-		}
-
-		installments = append(installments, installment)
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	return installments, nil
+func QueryInstallments(ctx context.Context, query string, args []any, db DBTX) ([]models.Installment, error) {
+	return queryRows(ctx, query, args, db, scanInstallment)
 }
 
-func UpdateInstallmentStatus(installmentID int64, status string, db DBTX) error {
+func UpdateInstallmentStatus(ctx context.Context, installmentID int64, status string, db DBTX) error {
+	query := `
+		UPDATE installments
+		SET status = $1, updated_at = CURRENT_TIMESTAMP
+		WHERE id = $2
+	`
 
-	result, err := db.Exec("UPDATE installmentsSET status = $1,updated_at = CURRENT_TIMESTAMP WHERE id = $2", status, installmentID)
+	result, err := db.ExecContext(ctx, query, status, installmentID)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to update installment status: %w", err)
 	}
 
 	rowsAffected, err := result.RowsAffected()
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to get affected rows: %w", err)
 	}
 
 	if rowsAffected == 0 {
@@ -98,17 +102,23 @@ func UpdateInstallmentStatus(installmentID int64, status string, db DBTX) error 
 	return nil
 }
 
-func MarkInstallmentPaid(installmentID int64, db DBTX) error {
-	query := "UPDATE installments SET status = 'paid',paid_at = CURRENT_TIMESTAMP,updated_at = CURRENT_TIMESTAMP WHERE id = $1"
+func MarkInstallmentPaid(ctx context.Context, installmentID int64, db DBTX) error {
+	query := `
+		UPDATE installments
+		SET status = 'paid',
+		    paid_at = CURRENT_TIMESTAMP,
+		    updated_at = CURRENT_TIMESTAMP
+		WHERE id = $1
+	`
 
-	result, err := db.Exec(query, installmentID)
+	result, err := db.ExecContext(ctx, query, installmentID)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to mark installment as paid: %w", err)
 	}
 
 	rowsAffected, err := result.RowsAffected()
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to get affected rows: %w", err)
 	}
 
 	if rowsAffected == 0 {

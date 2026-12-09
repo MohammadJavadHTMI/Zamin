@@ -4,14 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+
 	"zamin/internal/models"
 )
 
-type preorderScanner interface {
-	Scan(dest ...any) error
-}
+// ---------------- scanner
 
-func scanPreorder(scanner preorderScanner) (models.Preorder, error) {
+func scanPreorder(scanner Scanner) (models.Preorder, error) {
 	var preorder models.Preorder
 
 	err := scanner.Scan(
@@ -31,7 +30,13 @@ func scanPreorder(scanner preorderScanner) (models.Preorder, error) {
 	return preorder, nil
 }
 
-func CreatePreorder(ctx context.Context, preorder models.Preorder, db *sql.DB) (models.Preorder, error) {
+// ---------------- create
+
+func CreatePreorder(
+	ctx context.Context,
+	preorder models.Preorder,
+	db DBTX,
+) (models.Preorder, error) {
 	if preorder.LandID <= 0 || preorder.UserID <= 0 {
 		return models.Preorder{}, fmt.Errorf("invalid land or user ID")
 	}
@@ -74,7 +79,13 @@ func CreatePreorder(ctx context.Context, preorder models.Preorder, db *sql.DB) (
 	return createdPreorder, nil
 }
 
-func GetPreorderByID(ctx context.Context, preorderID int64, db *sql.DB) (models.Preorder, error) {
+// ---------------- getters
+
+func GetPreorderByID(
+	ctx context.Context,
+	preorderID int64,
+	db DBTX,
+) (models.Preorder, error) {
 	if preorderID <= 0 {
 		return models.Preorder{}, fmt.Errorf("invalid preorder ID")
 	}
@@ -103,99 +114,107 @@ func GetPreorderByID(ctx context.Context, preorderID int64, db *sql.DB) (models.
 	return preorder, nil
 }
 
-func GetPreordersByUserID(ctx context.Context, userID int64, limit, offset int, db *sql.DB) ([]models.Preorder, error) {
+func GetPreordersByUserID(
+	ctx context.Context,
+	userID int64,
+	limit, offset int,
+	db DBTX,
+) ([]models.Preorder, error) {
 	if userID <= 0 {
 		return nil, fmt.Errorf("invalid user ID")
 	}
 
-	return queryPreorders(
+	if err := validatePagination(limit, offset); err != nil {
+		return nil, err
+	}
+
+	query := `
+		SELECT
+			id, land_id, user_id, amount,
+			status, created_at, updated_at
+		FROM preorders
+		WHERE user_id = $1
+		ORDER BY created_at DESC
+		LIMIT $2 OFFSET $3
+	`
+
+	return queryRows(
 		ctx,
+		query,
+		[]any{userID, limit, offset},
 		db,
-		`
-			SELECT
-				id, land_id, user_id, amount,
-				status, created_at, updated_at
-			FROM preorders
-			WHERE user_id = $1
-			ORDER BY created_at DESC
-			LIMIT $2 OFFSET $3
-		`,
-		userID,
-		limit,
-		offset,
+		scanPreorder,
 	)
 }
 
-func GetPreordersByLandID(ctx context.Context, landID int64, limit, offset int, db *sql.DB) ([]models.Preorder, error) {
+func GetPreordersByLandID(
+	ctx context.Context,
+	landID int64,
+	limit, offset int,
+	db DBTX,
+) ([]models.Preorder, error) {
 	if landID <= 0 {
 		return nil, fmt.Errorf("invalid land ID")
 	}
 
-	return queryPreorders(
-		ctx,
-		db,
-		`
-			SELECT
-				id, land_id, user_id, amount,
-				status, created_at, updated_at
-			FROM preorders
-			WHERE land_id = $1
-			ORDER BY created_at DESC
-			LIMIT $2 OFFSET $3
-		`,
-		landID,
-		limit,
-		offset,
-	)
-}
-
-func GetPreorders(ctx context.Context, limit, offset int, db *sql.DB) ([]models.Preorder, error) {
-	return queryPreorders(
-		ctx,
-		db,
-		`
-			SELECT
-				id, land_id, user_id, amount,
-				status, created_at, updated_at
-			FROM preorders
-			ORDER BY created_at DESC
-			LIMIT $1 OFFSET $2
-		`,
-		limit,
-		offset,
-	)
-}
-
-func queryPreorders(ctx context.Context, db *sql.DB, query string, args ...any) ([]models.Preorder, error) {
-	if err := validatePagination(args[len(args)-2].(int), args[len(args)-1].(int)); err != nil {
+	if err := validatePagination(limit, offset); err != nil {
 		return nil, err
 	}
 
-	rows, err := db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("failed to query preorders: %w", err)
-	}
-	defer rows.Close()
+	query := `
+		SELECT
+			id, land_id, user_id, amount,
+			status, created_at, updated_at
+		FROM preorders
+		WHERE land_id = $1
+		ORDER BY created_at DESC
+		LIMIT $2 OFFSET $3
+	`
 
-	preorders := make([]models.Preorder, 0)
-
-	for rows.Next() {
-		preorder, err := scanPreorder(rows)
-		if err != nil {
-			return nil, fmt.Errorf("failed to scan preorder: %w", err)
-		}
-
-		preorders = append(preorders, preorder)
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("failed to iterate preorders: %w", err)
-	}
-
-	return preorders, nil
+	return queryRows(
+		ctx,
+		query,
+		[]any{landID, limit, offset},
+		db,
+		scanPreorder,
+	)
 }
 
-func UpdatePreorderStatus(ctx context.Context, preorderID int64, status string, db *sql.DB) error {
+func GetPreorders(
+	ctx context.Context,
+	limit, offset int,
+	db DBTX,
+) ([]models.Preorder, error) {
+	if err := validatePagination(limit, offset); err != nil {
+		return nil, err
+	}
+
+	query := `
+		SELECT
+			id, land_id, user_id, amount,
+			status, created_at, updated_at
+		FROM preorders
+		ORDER BY created_at DESC
+		LIMIT $1 OFFSET $2
+	`
+
+	return queryRows(
+		ctx,
+		query,
+		[]any{limit, offset},
+		db,
+		scanPreorder,
+	)
+}
+
+// ---------------- updater
+
+func UpdatePreorderStatus(
+	ctx context.Context,
+	preorderID int64,
+	status string,
+	db DBTX,
+) error {
 	if preorderID <= 0 {
 		return fmt.Errorf("invalid preorder ID")
 	}

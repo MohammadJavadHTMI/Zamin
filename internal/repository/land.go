@@ -11,11 +11,6 @@ import (
 	"zamin/internal/models"
 )
 
-type DBTX interface {
-	Query(query string, args ...any) (*sql.Rows, error)
-	QueryRow(query string, args ...any) *sql.Row
-	Exec(query string, args ...any) (sql.Result, error)
-}
 type Scanner interface {
 	Scan(args ...any) error
 	Err() error
@@ -33,31 +28,31 @@ func CreateLand(ctx context.Context, land models.Land, db *sql.DB) (models.Land,
 
 	defer tx.Rollback()
 
-	createdLand, err := InsertIntoLand(land, tx)
+	createdLand, err := InsertIntoLand(ctx, land, tx)
 	if err != nil {
 		return models.Land{}, fmt.Errorf("failed to insert land: %w", err)
 	}
 
-	if err = InsertIntoLandImages(land.Images, createdLand.ID, tx); err != nil {
+	if err := InsertIntoLandImages(ctx, land.Images, createdLand.ID, tx); err != nil {
 		return models.Land{}, fmt.Errorf("failed to insert land images: %w", err)
 	}
 
-	if err = InsertIntoLandTranslation(land.Translations, createdLand.ID, tx); err != nil {
+	if err := InsertIntoLandTranslation(ctx, land.Translations, createdLand.ID, tx); err != nil {
 		return models.Land{}, fmt.Errorf("failed to insert land translations: %w", err)
 	}
 
-	if err = InsertLandFeatures(land.Features, createdLand.ID, tx); err != nil {
+	if err := InsertLandFeatures(ctx, land.Features, createdLand.ID, tx); err != nil {
 		return models.Land{}, fmt.Errorf("failed to insert land features: %w", err)
 	}
 
-	if err = tx.Commit(); err != nil {
+	if err := tx.Commit(); err != nil {
 		return models.Land{}, fmt.Errorf("failed to commit land transaction: %w", err)
 	}
 
 	return createdLand, nil
 }
 
-func InsertIntoLand(land models.Land, tx *sql.Tx) (models.Land, error) {
+func InsertIntoLand(ctx context.Context, land models.Land, tx DBTX) (models.Land, error) {
 	query := `
 		INSERT INTO lands (
 			title, description, area_sqm, price, address,
@@ -69,7 +64,8 @@ func InsertIntoLand(land models.Land, tx *sql.Tx) (models.Land, error) {
 			latitude, longitude, map_link, status, created_at, updated_at
 	`
 
-	err := tx.QueryRow(
+	createdLand, err := scanLand(tx.QueryRowContext(
+		ctx,
 		query,
 		land.Title,
 		land.Description,
@@ -80,32 +76,19 @@ func InsertIntoLand(land models.Land, tx *sql.Tx) (models.Land, error) {
 		land.Longitude,
 		land.MapLink,
 		land.Status,
-	).Scan(
-		&land.ID,
-		&land.Title,
-		&land.Description,
-		&land.AreaSqm,
-		&land.Price,
-		&land.Address,
-		&land.Latitude,
-		&land.Longitude,
-		&land.MapLink,
-		&land.Status,
-		&land.CreatedAt,
-		&land.UpdatedAt,
-	)
-
+	))
 	if err != nil {
-		return models.Land{}, err
+		return models.Land{}, fmt.Errorf("failed to insert land: %w", err)
 	}
 
-	return land, nil
+	return createdLand, nil
 }
 
-// ---------------- updater
+// ---------------- update
 
 func UpdateLand(ctx context.Context, landUpdate models.UpdateLand, db *sql.DB) (models.Land, error) {
 	landID := landUpdate.LandInfo.ID
+
 	if landID <= 0 {
 		return models.Land{}, fmt.Errorf("invalid land ID")
 	}
@@ -114,31 +97,35 @@ func UpdateLand(ctx context.Context, landUpdate models.UpdateLand, db *sql.DB) (
 	if err != nil {
 		return models.Land{}, fmt.Errorf("failed to begin transaction: %w", err)
 	}
+
 	defer tx.Rollback()
 
-	land, err := UpdateLandInfo(landUpdate.LandInfo, tx)
+	land, err := UpdateLandInfo(ctx, landUpdate.LandInfo, tx)
 	if err != nil {
 		return models.Land{}, err
 	}
 
 	if landUpdate.Images != nil {
-		if err := ReplaceLandImages(landUpdate.Images, landID, tx); err != nil {
+		if err := ReplaceLandImages(ctx, landUpdate.Images, landID, tx); err != nil {
 			return models.Land{}, err
 		}
+
 		land.Images = landUpdate.Images
 	}
 
 	if landUpdate.Features != nil {
-		if err := ReplaceLandFeatures(landUpdate.Features, landID, tx); err != nil {
+		if err := ReplaceLandFeatures(ctx, landUpdate.Features, landID, tx); err != nil {
 			return models.Land{}, err
 		}
+
 		land.Features = landUpdate.Features
 	}
 
 	if landUpdate.Translations != nil {
-		if err := ReplaceLandTranslations(landUpdate.Translations, landID, tx); err != nil {
+		if err := ReplaceLandTranslations(ctx, landUpdate.Translations, landID, tx); err != nil {
 			return models.Land{}, err
 		}
+
 		land.Translations = landUpdate.Translations
 	}
 
@@ -148,7 +135,8 @@ func UpdateLand(ctx context.Context, landUpdate models.UpdateLand, db *sql.DB) (
 
 	return land, nil
 }
-func UpdateLandInfo(landInfo models.UpdateLandInfo, tx *sql.Tx) (models.Land, error) {
+
+func UpdateLandInfo(ctx context.Context, landInfo models.UpdateLandInfo, tx DBTX) (models.Land, error) {
 	if landInfo.ID <= 0 {
 		return models.Land{}, fmt.Errorf("invalid land ID")
 	}
@@ -202,7 +190,7 @@ func UpdateLandInfo(landInfo models.UpdateLandInfo, tx *sql.Tx) (models.Land, er
 	}
 
 	if len(setClauses) == 0 {
-		return GetLandByID(landInfo.ID, tx)
+		return GetLandByID(ctx, landInfo.ID, tx)
 	}
 
 	setClauses = append(setClauses, fmt.Sprintf("updated_at = $%d", len(args)+1))
@@ -214,50 +202,26 @@ func UpdateLandInfo(landInfo models.UpdateLandInfo, tx *sql.Tx) (models.Land, er
 		WHERE id = $` + fmt.Sprint(len(args)+1) + `
 		AND deleted_at IS NULL
 		RETURNING
-			id,
-			title,
-			description,
-			area_sqm,
-			price,
-			address,
-			latitude,
-			longitude,
-			map_link,
-			status,
-			created_at,
-			updated_at
+			id, title, description, area_sqm, price, address,
+			latitude, longitude, map_link, status,
+			created_at, updated_at
 	`
 
 	args = append(args, landInfo.ID)
 
-	var land models.Land
-
-	err := tx.QueryRow(query, args...).Scan(
-		&land.ID,
-		&land.Title,
-		&land.Description,
-		&land.AreaSqm,
-		&land.Price,
-		&land.Address,
-		&land.Latitude,
-		&land.Longitude,
-		&land.MapLink,
-		&land.Status,
-		&land.CreatedAt,
-		&land.UpdatedAt,
-	)
-
+	land, err := scanLand(tx.QueryRowContext(ctx, query, args...))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return models.Land{}, fmt.Errorf("land with ID %d not found", landInfo.ID)
 		}
+
 		return models.Land{}, fmt.Errorf("failed to update land: %w", err)
 	}
 
 	return land, nil
 }
 
-func DeleteLand(landID int64, db *sql.DB) error {
+func DeleteLand(ctx context.Context, landID int64, db DBTX) error {
 	if landID <= 0 {
 		return fmt.Errorf("invalid land ID")
 	}
@@ -268,7 +232,7 @@ func DeleteLand(landID int64, db *sql.DB) error {
 		WHERE id = $1 AND deleted_at IS NULL
 	`
 
-	result, err := db.Exec(query, landID)
+	result, err := db.ExecContext(ctx, query, landID)
 	if err != nil {
 		return fmt.Errorf("failed to delete land: %w", err)
 	}
@@ -287,29 +251,29 @@ func DeleteLand(landID int64, db *sql.DB) error {
 
 // ---------------- getters
 
-func GetLandByID(landID int64, db DBTX) (models.Land, error) {
+func GetLandByID(ctx context.Context, landID int64, db DBTX) (models.Land, error) {
 	if landID <= 0 {
 		return models.Land{}, fmt.Errorf("invalid land ID")
 	}
 
 	query := queryLand + " WHERE id = $1 AND deleted_at IS NULL"
 
-	land, err := QueryLand(query, []any{landID}, db)
+	land, err := QueryLand(ctx, query, []any{landID}, db)
 	if err != nil {
 		return models.Land{}, fmt.Errorf("failed to get land: %w", err)
 	}
 
-	land.Images, err = GetImagesByLandID(landID, db)
+	land.Images, err = GetImagesByLandID(ctx, landID, db)
 	if err != nil {
 		return models.Land{}, fmt.Errorf("failed to get land images: %w", err)
 	}
 
-	land.Translations, err = GetLandTranslationByLandID(landID, db)
+	land.Translations, err = GetLandTranslationByLandID(ctx, landID, db)
 	if err != nil {
 		return models.Land{}, fmt.Errorf("failed to get land translations: %w", err)
 	}
 
-	land.Features, err = GetLandFeatureByLandID(landID, db)
+	land.Features, err = GetLandFeatureByLandID(ctx, landID, db)
 	if err != nil {
 		return models.Land{}, fmt.Errorf("failed to get land features: %w", err)
 	}
@@ -336,10 +300,10 @@ const queryLand = `
 	FROM lands
 `
 
-func scanLand(rows Scanner) (models.Land, error) {
+func scanLand(row Scanner) (models.Land, error) {
 	var land models.Land
 
-	err := rows.Scan(
+	err := row.Scan(
 		&land.ID,
 		&land.Title,
 		&land.Description,
@@ -354,15 +318,14 @@ func scanLand(rows Scanner) (models.Land, error) {
 		&land.UpdatedAt,
 	)
 	if err != nil {
-		return land, fmt.Errorf("failed to scan land row: %w", err)
+		return models.Land{}, fmt.Errorf("failed to scan land row: %w", err)
 	}
+
 	return land, nil
 }
-func QueryLand(query string, args []any, db DBTX) (models.Land, error) {
-	var land models.Land
 
-	land, err := scanLand(db.QueryRow(query, args...))
-
+func QueryLand(ctx context.Context, query string, args []any, db DBTX) (models.Land, error) {
+	land, err := scanLand(db.QueryRowContext(ctx, query, args...))
 	if err != nil {
 		return models.Land{}, fmt.Errorf("failed to scan land: %w", err)
 	}
@@ -370,25 +333,10 @@ func QueryLand(query string, args []any, db DBTX) (models.Land, error) {
 	return land, nil
 }
 
-func QueryLands(query string, args []any, db DBTX) ([]models.Land, error) {
-	lands := make([]models.Land, 0)
-
-	rows, err := db.Query(query, args...)
+func QueryLands(ctx context.Context, query string, args []any, db DBTX) ([]models.Land, error) {
+	lands, err := queryRows(ctx, query, args, db, scanLand)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query lands: %w", err)
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		land, err := scanLand(rows)
-		if err != nil {
-			return nil, fmt.Errorf("failed to scan land row: %w", err)
-		}
-		lands = append(lands, land)
-	}
-
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("failed while iterating land rows: %w", err)
 	}
 
 	return lands, nil
@@ -396,19 +344,15 @@ func QueryLands(query string, args []any, db DBTX) ([]models.Land, error) {
 
 // ---------------- pagination
 
-func GetLandsPaginated(limit, offset int, db *sql.DB) ([]models.Land, error) {
+func GetLandsPaginated(ctx context.Context, limit, offset int, db DBTX) ([]models.Land, error) {
 	query := queryLand + " WHERE deleted_at IS NULL ORDER BY created_at DESC"
 
-	return QueryPaginatedLands(query, nil, limit, offset, db)
+	return QueryPaginatedLands(ctx, query, nil, limit, offset, db)
 }
 
-func QueryPaginatedLands(query string, args []any, limit, offset int, db *sql.DB) ([]models.Land, error) {
-	if limit <= 0 {
-		return nil, fmt.Errorf("invalid limit")
-	}
-
-	if offset < 0 {
-		return nil, fmt.Errorf("invalid offset")
+func QueryPaginatedLands(ctx context.Context, query string, args []any, limit, offset int, db DBTX) ([]models.Land, error) {
+	if err := validatePagination(limit, offset); err != nil {
+		return nil, err
 	}
 
 	args = append(args, limit)
@@ -417,12 +361,12 @@ func QueryPaginatedLands(query string, args []any, limit, offset int, db *sql.DB
 	args = append(args, offset)
 	query += fmt.Sprintf(" OFFSET $%d", len(args))
 
-	lands, err := QueryLands(query, args, db)
+	lands, err := QueryLands(ctx, query, args, db)
 	if err != nil {
 		return nil, err
 	}
 
-	lands, err = LoadLandRelations(lands, db)
+	lands, err = LoadLandRelations(ctx, lands, db)
 	if err != nil {
 		return nil, err
 	}
@@ -432,24 +376,24 @@ func QueryPaginatedLands(query string, args []any, limit, offset int, db *sql.DB
 
 // ---------------- load relations
 
-func LoadLandRelations(lands []models.Land, db *sql.DB) ([]models.Land, error) {
+func LoadLandRelations(ctx context.Context, lands []models.Land, db DBTX) ([]models.Land, error) {
 	if len(lands) == 0 {
 		return lands, nil
 	}
 
 	landIDs := ExtractLandIDs(lands)
 
-	images, err := GetImagesByLandIDs(landIDs, db)
+	images, err := GetImagesByLandIDs(ctx, landIDs, db)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load land images: %w", err)
 	}
 
-	features, err := GetFeaturesByLandIDs(landIDs, db)
+	features, err := GetFeaturesByLandIDs(ctx, landIDs, db)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load land features: %w", err)
 	}
 
-	translations, err := GetTranslationsByLandIDs(landIDs, db)
+	translations, err := GetTranslationsByLandIDs(ctx, landIDs, db)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load land translations: %w", err)
 	}
@@ -520,13 +464,13 @@ func ExtractLandIDs(lands []models.Land) []int64 {
 
 // ---------------- filter
 
-func FilterLands(filters models.LandFilter, limit, offset int, db *sql.DB) ([]models.Land, error) {
+func FilterLands(ctx context.Context, filters models.LandFilter, limit, offset int, db DBTX) ([]models.Land, error) {
 	query, args, err := BuildLandQuery(filters, limit, offset)
 	if err != nil {
 		return nil, err
 	}
 
-	return QueryPaginatedLands(query, args, limit, offset, db)
+	return QueryPaginatedLands(ctx, query, args, limit, offset, db)
 }
 
 func BuildLandQuery(filters models.LandFilter, limit, offset int) (string, []any, error) {
@@ -596,7 +540,7 @@ func buildLandConditions(filters models.LandFilter) ([]string, []any, error) {
 
 // ---------------- search
 
-func SearchLand(search models.LandSearch, limit, offset int, db *sql.DB) ([]models.Land, error) {
+func SearchLand(ctx context.Context, search models.LandSearch, limit, offset int, db DBTX) ([]models.Land, error) {
 	if err := validatePagination(limit, offset); err != nil {
 		return nil, err
 	}
@@ -681,7 +625,7 @@ func SearchLand(search models.LandSearch, limit, offset int, db *sql.DB) ([]mode
 	query := queryLand + " WHERE " + strings.Join(conditions, " AND ")
 	query += " ORDER BY created_at DESC"
 
-	return QueryPaginatedLands(query, args, limit, offset, db)
+	return QueryPaginatedLands(ctx, query, args, limit, offset, db)
 }
 
 func validatePagination(limit, offset int) error {

@@ -1,28 +1,44 @@
 package repository
 
 import (
-	"database/sql"
+	"context"
 	"fmt"
+
 	"zamin/internal/models"
 )
 
-func InsertIntoLandTranslation(landTranslations []models.LandTranslation, landID int64, tx *sql.Tx) error {
-	if len(landTranslations) == 0 {
-		return nil
-	}
-	query := `INSERT INTO land_translation (
+const insertTranslations = `
+	INSERT INTO land_translations (
 		land_id,
 		language_code,
 		title,
 		description,
 		created_at,
 		updated_at
-		) VALUES`
+	) VALUES
+`
 
-	args := make([]any, 0, len(landTranslations)*6)
+const queryTranslations = `
+	SELECT id, land_id, language_code, title,
+	       description, created_at, updated_at
+	FROM land_translations
+`
 
-	for i, tl := range landTranslations {
+const deleteTranslations = "DELETE FROM land_translations"
 
+func InsertIntoLandTranslation(ctx context.Context, translations []models.LandTranslation, landID int64, tx DBTX) error {
+	if landID <= 0 {
+		return fmt.Errorf("invalid land ID")
+	}
+
+	if len(translations) == 0 {
+		return nil
+	}
+
+	query := insertTranslations
+	args := make([]any, 0, len(translations)*6)
+
+	for i, translation := range translations {
 		if i > 0 {
 			query += ","
 		}
@@ -34,14 +50,15 @@ func InsertIntoLandTranslation(landTranslations []models.LandTranslation, landID
 
 		args = append(args,
 			landID,
-			tl.LanguageCode,
-			tl.Title,
-			tl.Description,
-			tl.CreatedAt,
-			tl.UpdatedAt,
+			translation.LanguageCode,
+			translation.Title,
+			translation.Description,
+			translation.CreatedAt,
+			translation.UpdatedAt,
 		)
 	}
-	_, err := tx.Exec(query, args...)
+
+	_, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("failed to insert land translations: %w", err)
 	}
@@ -49,61 +66,70 @@ func InsertIntoLandTranslation(landTranslations []models.LandTranslation, landID
 	return nil
 }
 
-const queryTranslations = "SELECT id,land_id,language_code,title,description,created_at,updated_at FROM land_translations"
-const deleteTranslations = "DELETE FROM land_images "
-
-func GetLandTranslationByLandID(land_id int64, db DBTX) ([]models.LandTranslation, error) {
-	query := queryTranslations + "WHERE land_id = $1"
-	return QueryTranslations(query, []any{land_id}, db)
-}
-func QueryTranslations(query string, args []any, db DBTX) ([]models.LandTranslation, error) {
-	var translations []models.LandTranslation
-	rows, err := db.Query(query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var translation models.LandTranslation
-		err := rows.Scan(&translation.ID, &translation.LandID, &translation.LanguageCode, &translation.Title, &translation.Description, &translation.CreatedAt, &translation.UpdatedAt)
-		if err != nil {
-			return nil, err
-		}
-		translations = append(translations, translation)
+func GetLandTranslationByLandID(ctx context.Context, landID int64, db DBTX) ([]models.LandTranslation, error) {
+	if landID <= 0 {
+		return nil, fmt.Errorf("invalid land ID")
 	}
 
-	err = rows.Err()
-	if err != nil {
-		return nil, err
-	}
-	return translations, nil
+	query := queryTranslations + " WHERE land_id = $1"
+
+	return QueryTranslations(ctx, query, []any{landID}, db)
 }
-func GetTranslationsByLandIDs(landIDs []int64, db *sql.DB) ([]models.LandTranslation, error) {
+
+func QueryTranslations(ctx context.Context, query string, args []any, db DBTX) ([]models.LandTranslation, error) {
+	return queryRows(ctx, query, args, db, scanTranslation)
+}
+
+func scanTranslation(row Scanner) (models.LandTranslation, error) {
+	var translation models.LandTranslation
+
+	err := row.Scan(
+		&translation.ID,
+		&translation.LandID,
+		&translation.LanguageCode,
+		&translation.Title,
+		&translation.Description,
+		&translation.CreatedAt,
+		&translation.UpdatedAt,
+	)
+	if err != nil {
+		return models.LandTranslation{}, err
+	}
+
+	return translation, nil
+}
+
+func GetTranslationsByLandIDs(ctx context.Context, landIDs []int64, db DBTX) ([]models.LandTranslation, error) {
 	if len(landIDs) == 0 {
 		return []models.LandTranslation{}, nil
 	}
-	query := queryTranslations + " WHERE land_id = ANY($1) ORDER BY land_id, language_code"
-	return QueryTranslations(query, []any{landIDs}, db)
+
+	query := queryTranslations + `
+		WHERE land_id = ANY($1)
+		ORDER BY land_id, language_code
+	`
+
+	return QueryTranslations(ctx, query, []any{landIDs}, db)
 }
 
-func ReplaceLandTranslations(translations []models.LandTranslation, landID int64, tx *sql.Tx) error {
+func ReplaceLandTranslations(ctx context.Context, translations []models.LandTranslation, landID int64, tx DBTX) error {
 	if landID <= 0 {
 		return fmt.Errorf("invalid land ID")
 	}
 
-	if err := DeleteTranslationsByLandID(landID, tx); err != nil {
+	if err := DeleteTranslationsByLandID(ctx, landID, tx); err != nil {
 		return err
 	}
 
-	return InsertIntoLandTranslation(translations, landID, tx)
+	return InsertIntoLandTranslation(ctx, translations, landID, tx)
 }
 
-func DeleteTranslationsByLandID(landID int64, tx *sql.Tx) error {
+func DeleteTranslationsByLandID(ctx context.Context, landID int64, tx DBTX) error {
 	if landID <= 0 {
 		return fmt.Errorf("invalid land ID")
 	}
 
-	_, err := tx.Exec(deleteTranslations+" WHERE land_id = $1", landID)
+	_, err := tx.ExecContext(ctx, deleteTranslations+" WHERE land_id = $1", landID)
 	if err != nil {
 		return fmt.Errorf("failed to delete land translations: %w", err)
 	}

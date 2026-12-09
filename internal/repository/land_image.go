@@ -1,20 +1,27 @@
 package repository
 
 import (
-	"database/sql"
+	"context"
 	"fmt"
+
 	"zamin/internal/models"
 )
 
 // ---------------- insert
-func InsertIntoLandImages(landImages []models.LandImage, landID int64, tx *sql.Tx) error {
-	if len(landImages) == 0 {
+
+func InsertIntoLandImages(ctx context.Context, images []models.LandImage, landID int64, tx DBTX) error {
+	if landID <= 0 {
+		return fmt.Errorf("invalid land ID")
+	}
+
+	if len(images) == 0 {
 		return nil
 	}
-	query := insertImages
-	args := make([]any, 0, len(landImages)*6)
 
-	for i, img := range landImages {
+	query := insertImages
+	args := make([]any, 0, len(images)*6)
+
+	for i, img := range images {
 		if i > 0 {
 			query += ","
 		}
@@ -34,7 +41,7 @@ func InsertIntoLandImages(landImages []models.LandImage, landID int64, tx *sql.T
 		)
 	}
 
-	_, err := tx.Exec(query, args...)
+	_, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("failed to insert land images: %w", err)
 	}
@@ -42,66 +49,86 @@ func InsertIntoLandImages(landImages []models.LandImage, landID int64, tx *sql.T
 	return nil
 }
 
-func GetImagesByLandIDs(landIDs []int64, db *sql.DB) ([]models.LandImage, error) {
+// ---------------- query
+
+const insertImages = `
+	INSERT INTO land_images (
+		land_id, storage_key, alt_text,
+		sort_order, is_primary, created_at
+	) VALUES
+`
+
+const queryImages = `
+	SELECT id, land_id, storage_key, alt_text,
+	       sort_order, is_primary, created_at
+	FROM land_images
+`
+
+const deleteImages = "DELETE FROM land_images"
+
+func GetImagesByLandID(ctx context.Context, landID int64, db DBTX) ([]models.LandImage, error) {
+	if landID <= 0 {
+		return nil, fmt.Errorf("invalid land ID")
+	}
+
+	query := queryImages + " WHERE land_id = $1 ORDER BY sort_order ASC"
+
+	return QueryImages(ctx, query, []any{landID}, db)
+}
+
+func GetImagesByLandIDs(ctx context.Context, landIDs []int64, db DBTX) ([]models.LandImage, error) {
 	if len(landIDs) == 0 {
 		return []models.LandImage{}, nil
 	}
+
 	query := queryImages + " WHERE land_id = ANY($1) ORDER BY land_id, sort_order"
-	return QueryImages(query, []any{landIDs}, db)
+
+	return QueryImages(ctx, query, []any{landIDs}, db)
 }
 
-// ---------------- query
-const insertImages = "INSERT INTO land_images (land_id, storage_key, alt_text, sort_order, is_primary, created_at ) VALUES "
-const queryImages = "SELECT id,land_id,storage_key,alt_text,sort_order,id_primary,created_at FROM land_images ORDER BY sort_order ASC"
-const deleteImages = "DELETE FROM land_images "
-
-func GetImagesByLandID(landID int64, db DBTX) ([]models.LandImage, error) {
-	query := queryImages + "WHERE land_id = $1"
-	return QueryImages(query, []any{landID}, db)
+func QueryImages(ctx context.Context, query string, args []any, db DBTX) ([]models.LandImage, error) {
+	return queryRows(ctx, query, args, db, scanImage)
 }
-func QueryImages(query string, args []any, db DBTX) ([]models.LandImage, error) {
-	var images []models.LandImage
-	rows, err := db.Query(query, args...)
+
+func scanImage(row Scanner) (models.LandImage, error) {
+	var image models.LandImage
+
+	err := row.Scan(
+		&image.ID,
+		&image.LandID,
+		&image.StorageKey,
+		&image.AltText,
+		&image.SortOrder,
+		&image.IsPrimary,
+		&image.CreatedAt,
+	)
 	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var image models.LandImage
-		err := rows.Scan(&image.ID, &image.LandID, &image.StorageKey, &image.AltText, &image.SortOrder, &image.IsPrimary, &image.CreatedAt)
-		if err != nil {
-			return nil, err
-		}
-		images = append(images, image)
+		return models.LandImage{}, err
 	}
 
-	err = rows.Err()
-	if err != nil {
-		return nil, err
-	}
-	return images, nil
+	return image, nil
 }
 
 // ---------------- update
 
-func ReplaceLandImages(images []models.LandImage, landID int64, tx *sql.Tx) error {
+func ReplaceLandImages(ctx context.Context, images []models.LandImage, landID int64, tx DBTX) error {
 	if landID <= 0 {
 		return fmt.Errorf("invalid land ID")
 	}
 
-	if err := DeleteImagesByLandID(landID, tx); err != nil {
+	if err := DeleteImagesByLandID(ctx, landID, tx); err != nil {
 		return err
 	}
 
-	return InsertIntoLandImages(images, landID, tx)
+	return InsertIntoLandImages(ctx, images, landID, tx)
 }
 
-func DeleteImagesByLandID(landID int64, tx *sql.Tx) error {
+func DeleteImagesByLandID(ctx context.Context, landID int64, tx DBTX) error {
 	if landID <= 0 {
 		return fmt.Errorf("invalid land ID")
 	}
 
-	_, err := tx.Exec(deleteImages+" WHERE land_id = $1", landID)
+	_, err := tx.ExecContext(ctx, deleteImages+" WHERE land_id = $1", landID)
 	if err != nil {
 		return fmt.Errorf("failed to delete land images: %w", err)
 	}
